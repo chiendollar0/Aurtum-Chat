@@ -27,7 +27,7 @@ aurtum-chat/
 │   ├── workflows/               # Build APK, Release, Refresh Zalo Token
 │   └── ISSUE_TEMPLATE/          # Mẫu báo lỗi / đề xuất tính năng
 ├── docs/                        # Hướng dẫn triển khai từng bước (đã sửa lỗi định dạng)
-├── capacitor.config.ts
+├── capacitor.config.json
 ├── package.json
 └── .env.example
 ```
