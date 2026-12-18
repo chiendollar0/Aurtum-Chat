@@ -10,6 +10,20 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '
 const META_PAGE_ACCESS_TOKEN = Deno.env.get('META_PAGE_ACCESS_TOKEN') ?? '';
 const ZALO_OA_ACCESS_TOKEN = Deno.env.get('ZALO_OA_ACCESS_TOKEN') ?? '';
 
+const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false },
+});
+
+async function getZaloAccessToken(): Promise<string> {
+  const { data, error } = await adminClient
+    .from('zalo_tokens')
+    .select('access_token')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw new Error(`Load Zalo access token failed: ${error.message}`);
+  return data?.access_token || ZALO_OA_ACCESS_TOKEN;
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -51,6 +65,9 @@ Deno.serve(async (req: Request) => {
 
     if (!cleanConversationId || !cleanPlatform || !cleanRecipient || !cleanText) {
       return json({ error: 'Missing fields' }, 400);
+    }
+    if (!['facebook', 'instagram', 'zalo'].includes(cleanPlatform)) {
+      return json({ error: 'Nền tảng gửi tin chưa được hỗ trợ' }, 400);
     }
 
     // Check conversation access via RLS
@@ -122,14 +139,15 @@ Deno.serve(async (req: Request) => {
       ok = res.ok;
       if (!ok) errDetail = await res.text();
     } else if (cleanPlatform === 'zalo') {
-      if (!ZALO_OA_ACCESS_TOKEN) {
+      const accessToken = await getZaloAccessToken();
+      if (!accessToken) {
         return json({ error: 'ZALO_OA_ACCESS_TOKEN chưa được cấu hình' }, 500);
       }
       const res = await fetch('https://openapi.zalo.me/v3.0/oa/message/cs', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          access_token: ZALO_OA_ACCESS_TOKEN,
+          access_token: accessToken,
         },
         body: JSON.stringify({
           recipient: { user_id: cleanRecipient },
@@ -138,8 +156,6 @@ Deno.serve(async (req: Request) => {
       });
       ok = res.ok;
       if (!ok) errDetail = await res.text();
-    } else {
-      ok = true;
     }
 
     if (!ok) {
@@ -147,9 +163,6 @@ Deno.serve(async (req: Request) => {
     }
 
     // Persist outbound message & update conversation summary
-    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false },
-    });
     const { error: messageError } = await adminClient.from('messages').insert({
       conversation_id: cleanConversationId,
       direction: 'outbound',

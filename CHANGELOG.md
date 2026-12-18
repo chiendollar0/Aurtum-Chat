@@ -2,6 +2,19 @@
 
 Tất cả thay đổi quan trọng của dự án được ghi lại theo chuẩn [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-18
+
+### Thêm mới
+- Thêm script provision ba tài khoản demo với mật khẩu riêng lấy từ environment.
+- Tự refresh và lưu cặp Zalo OA token trong bảng chỉ dành cho `service_role`; messaging functions dùng access token đã xoay vòng.
+
+## [1.1.1] — 2026-12-18
+
+### Sửa lỗi bảo mật và tính toàn vẹn
+- Khóa RLS theo profile đang hoạt động, đồng bộ schema cài mới với migration.
+- Từ chối webhook khi thiếu chữ ký/cấu hình bắt buộc và ghi nhận message cùng receipt chống trùng trong một transaction.
+- Từ chối gửi tin trên nền tảng chưa hỗ trợ.
+
 ## [1.1.0] — 2026-12-18
 
 ### Thay đổi

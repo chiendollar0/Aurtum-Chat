@@ -26,11 +26,22 @@ const META_APP_SECRET = Deno.env.get('META_APP_SECRET') ?? '';
 const META_PAGE_ACCESS_TOKEN = Deno.env.get('META_PAGE_ACCESS_TOKEN') ?? '';
 
 const ZALO_OA_ACCESS_TOKEN = Deno.env.get('ZALO_OA_ACCESS_TOKEN') ?? '';
+const ZALO_APP_ID = Deno.env.get('ZALO_APP_ID') ?? '';
 const ZALO_OA_SECRET = Deno.env.get('ZALO_OA_SECRET') ?? '';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 });
+
+async function getZaloAccessToken(): Promise<string> {
+  const { data, error } = await supabase
+    .from('zalo_tokens')
+    .select('access_token')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw new Error(`Load Zalo access token failed: ${error.message}`);
+  return data?.access_token || ZALO_OA_ACCESS_TOKEN;
+}
 
 function timingSafeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -48,7 +59,7 @@ function bytesToHex(buffer: ArrayBuffer): string {
 }
 
 async function verifyMetaSignature(rawBody: string, signatureHeader: string | null): Promise<boolean> {
-  if (!META_APP_SECRET) return true; // Bỏ qua nếu chưa cấu hình secret (chỉ dùng khi test)
+  if (!META_APP_SECRET) throw new Error('META_APP_SECRET is not configured');
   if (!signatureHeader || !signatureHeader.startsWith('sha256=')) return false;
 
   const expectedHex = signatureHeader.slice(7).toLowerCase();
@@ -71,8 +82,10 @@ async function verifyZaloMac(
   timestamp: string,
   macHeader: string | null
 ): Promise<boolean> {
-  if (!ZALO_OA_SECRET) return true;
-  if (!macHeader) return false;
+  if (!ZALO_OA_SECRET) throw new Error('ZALO_OA_SECRET is not configured');
+  if (!macHeader || !appId || !timestamp) return false;
+  if (!ZALO_APP_ID) throw new Error('ZALO_APP_ID is not configured');
+  if (appId !== ZALO_APP_ID) return false;
 
   const payload = `${appId}${rawBody}${timestamp}${ZALO_OA_SECRET}`;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
@@ -103,7 +116,8 @@ function normalizePayload(body: Record<string, unknown>): NormalizedMessage[] {
             platform,
             senderId,
             text,
-            externalMessageId: typeof message?.mid === 'string' ? message.mid : undefined,
+            externalMessageId:
+              typeof message?.mid === 'string' && message.mid.trim() ? message.mid : undefined,
           });
         }
       }
@@ -125,12 +139,43 @@ function normalizePayload(body: Record<string, unknown>): NormalizedMessage[] {
         platform: 'zalo',
         senderId,
         text,
-        externalMessageId: typeof message?.msg_id === 'string' ? message.msg_id : undefined,
+        externalMessageId:
+          typeof message?.msg_id === 'string' && message.msg_id.trim()
+            ? message.msg_id
+            : undefined,
       });
     }
   }
 
   return results;
+}
+
+function hasUnsupportedMetaEvent(body: Record<string, unknown>): boolean {
+  const entries = Array.isArray(body.entry) ? body.entry : [];
+  if (entries.length === 0) return true;
+  return entries.some((entry) => {
+    if (!entry || typeof entry !== 'object') return true;
+    const messaging = Array.isArray((entry as Record<string, unknown>).messaging)
+      ? ((entry as Record<string, unknown>).messaging as Array<Record<string, unknown>>)
+      : [];
+    if (messaging.length === 0) return true;
+    return messaging.some((event) => {
+      if (!event || typeof event !== 'object') return true;
+      if (event.read || event.delivery) return false;
+      const message = event.message as Record<string, unknown> | undefined;
+      if (!message) return true;
+      if (message.is_echo) return false;
+      const sender = event.sender as Record<string, unknown> | undefined;
+      return (
+        typeof message.text !== 'string' ||
+        !message.text.trim() ||
+        typeof message.mid !== 'string' ||
+        !message.mid.trim() ||
+        typeof sender?.id !== 'string' ||
+        !sender.id
+      );
+    });
+  });
 }
 
 async function askGemini(history: Array<{ direction: string; content: string }>): Promise<string | null> {
@@ -215,7 +260,8 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
   }
 
   if (platform === 'zalo') {
-    if (!ZALO_OA_ACCESS_TOKEN) {
+    const accessToken = await getZaloAccessToken();
+    if (!accessToken) {
       console.warn('ZALO_OA_ACCESS_TOKEN not set');
       return false;
     }
@@ -223,7 +269,7 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        access_token: ZALO_OA_ACCESS_TOKEN,
+        access_token: accessToken,
       },
       body: JSON.stringify({
         recipient: { user_id: recipientId },
@@ -240,79 +286,55 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
   return false;
 }
 
-async function processMessage(msg: NormalizedMessage): Promise<void> {
-  // 1. Upsert conversation
-  const { data: conv, error: convErr } = await supabase
-    .from('conversations')
-    .upsert(
-      {
-        platform: msg.platform,
-        sender_id: msg.senderId,
-        sender_name: msg.senderName ?? `${msg.platform.toUpperCase()} #${msg.senderId.slice(-4)}`,
-        last_message: msg.text,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'platform,sender_id' }
-    )
-    .select('id, ai_enabled, unread_count')
-    .single();
-
-  if (convErr || !conv) {
-    console.error('Upsert conversation error:', convErr);
-    return;
-  }
-
-  // 2. Insert inbound message
-  const { error: msgErr } = await supabase.from('messages').insert({
-    conversation_id: conv.id,
-    direction: 'inbound',
-    content: msg.text,
-    sender_type: 'customer',
-    external_message_id: msg.externalMessageId ?? null,
+async function processMessage(msg: NormalizedMessage): Promise<boolean> {
+  const { data, error } = await supabase.rpc('record_inbound_message', {
+    p_platform: msg.platform,
+    p_sender_id: msg.senderId,
+    p_sender_name: msg.senderName ?? `${msg.platform.toUpperCase()} #${msg.senderId.slice(-4)}`,
+    p_text: msg.text,
+    p_external_message_id: msg.externalMessageId ?? null,
   });
+  if (error) throw new Error(`Record inbound message failed: ${error.message}`);
 
-  if (msgErr) {
-    console.error('Insert inbound error:', msgErr);
-    return;
-  }
-
-  // Increment unread_count
-  await supabase
-    .from('conversations')
-    .update({ unread_count: (conv.unread_count ?? 0) + 1 })
-    .eq('id', conv.id);
+  const conv = Array.isArray(data) ? data[0] : data;
+  if (!conv?.inserted || !conv.conversation_id) return false;
 
   // 3. Auto-reply with Gemini if enabled
-  if (!conv.ai_enabled) return;
+  if (!conv.ai_enabled) return true;
 
   const { data: recentRows } = await supabase
     .from('messages')
     .select('direction, content')
-    .eq('conversation_id', conv.id)
+    .eq('conversation_id', conv.conversation_id)
     .order('created_at', { ascending: false })
     .limit(6);
 
   const history = (recentRows ?? []).reverse();
   const aiReply = await askGemini(history);
-  if (!aiReply) return;
+  if (!aiReply) return true;
 
   // 4. Send reply to platform & save outbound message
   const sent = await sendToPlatform(msg.platform, msg.senderId, aiReply);
   if (sent || msg.senderId.startsWith('test_')) {
-    await supabase.from('messages').insert({
-      conversation_id: conv.id,
+    const { error: replyError } = await supabase.from('messages').insert({
+      conversation_id: conv.conversation_id,
       direction: 'outbound',
       content: aiReply,
       sender_type: 'ai',
     });
+    if (replyError) {
+      console.error('Save AI reply failed:', replyError);
+      return true;
+    }
     await supabase
       .from('conversations')
       .update({
         last_message: aiReply,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', conv.id);
+      .eq('id', conv.conversation_id);
   }
+  return true;
 }
 
 Deno.serve(async (req: Request) => {
@@ -352,9 +374,13 @@ Deno.serve(async (req: Request) => {
   // Verify signature per platform
   const isMeta = body.object === 'page' || body.object === 'instagram';
   const isZalo = typeof body.event_name === 'string' && body.event_name.startsWith('user_send_');
+  if (!isMeta && !isZalo) {
+    return new Response('Unsupported webhook payload', { status: 400 });
+  }
 
   if (isMeta) {
     const sig = req.headers.get('x-hub-signature-256');
+    if (!META_APP_SECRET) return new Response('Meta webhook is not configured', { status: 503 });
     const valid = await verifyMetaSignature(rawBody, sig);
     if (!valid) {
       return new Response('Invalid Meta signature', { status: 401 });
@@ -363,20 +389,34 @@ Deno.serve(async (req: Request) => {
     const appId = String(body.app_id ?? '');
     const timestamp = String(body.timestamp ?? '');
     const mac = req.headers.get('x-zevent-signature') ?? url.searchParams.get('mac');
-    if (mac) {
-      const valid = await verifyZaloMac(rawBody, appId, timestamp, mac);
-      if (!valid) {
-        return new Response('Invalid Zalo MAC', { status: 401 });
-      }
+    if (!ZALO_OA_SECRET || !ZALO_APP_ID) {
+      return new Response('Zalo webhook is not configured', { status: 503 });
+    }
+    const valid = await verifyZaloMac(rawBody, appId, timestamp, mac);
+    if (!valid) {
+      return new Response('Invalid Zalo MAC', { status: 401 });
     }
   }
 
   const messages = normalizePayload(body);
-  for (const m of messages) {
-    await processMessage(m);
+  if (
+    (isMeta && hasUnsupportedMetaEvent(body)) ||
+    (isZalo && (messages.length === 0 || messages.some((message) => !message.externalMessageId)))
+  ) {
+    return new Response('Unsupported inbound message payload', { status: 422 });
   }
 
-  return new Response(JSON.stringify({ ok: true, processed: messages.length }), {
+  let processed = 0;
+  try {
+    for (const message of messages) {
+      if (await processMessage(message)) processed++;
+    }
+  } catch (error) {
+    console.error('Webhook processing failed:', error);
+    return new Response('Webhook processing failed', { status: 500 });
+  }
+
+  return new Response(JSON.stringify({ ok: true, processed }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });
