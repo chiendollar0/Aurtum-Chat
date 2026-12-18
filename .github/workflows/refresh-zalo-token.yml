@@ -14,13 +14,15 @@ jobs:
         with:
           version: latest
 
-      - name: Refresh Zalo OAuth v4 & sync to Supabase Secrets
+      - name: Refresh Zalo OAuth v4 & sync to Supabase + GitHub Secrets
         env:
           ZALO_APP_ID: ${{ secrets.ZALO_APP_ID }}
           ZALO_APP_SECRET: ${{ secrets.ZALO_APP_SECRET }}
           ZALO_REFRESH_TOKEN: ${{ secrets.ZALO_REFRESH_TOKEN }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           RESP=$(curl -sf -X POST "https://oauth.zaloapp.com/v4/oa/access_token" \
@@ -43,5 +45,9 @@ jobs:
             "ZALO_OA_ACCESS_TOKEN=${NEW_ACCESS}" \
             "ZALO_REFRESH_TOKEN=${NEW_REFRESH}"
 
-          echo "✅ Updated ZALO_OA_ACCESS_TOKEN and ZALO_REFRESH_TOKEN in Supabase Secrets."
-          echo "Lưu ý: Nếu dùng GitHub Secret làm nguồn đầu vào cho lần chạy kế tiếp, cần cập nhật lại ZALO_REFRESH_TOKEN bằng GitHub API hoặc lưu refresh_token mới trong bảng bảo mật trên Supabase."
+          if [ -n "$GH_PAT" ] && [ -n "$NEW_REFRESH" ]; then
+            GH_TOKEN="$GH_PAT" gh secret set ZALO_REFRESH_TOKEN --repo "$REPO" --body "$NEW_REFRESH"
+            echo "✅ Rotated ZALO_REFRESH_TOKEN in GitHub Secrets for next cron run."
+          else
+            echo "⚠️ GH_PAT chưa được set — cần cập nhật thủ công ZALO_REFRESH_TOKEN trước lần chạy kế tiếp."
+          fi

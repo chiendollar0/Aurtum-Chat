@@ -1,5 +1,5 @@
-const CACHE_NAME = 'aurtum-chat-v1.0.0';
-const APP_SHELL = ['./', './index.html', './manifest.json'];
+const CACHE_NAME = 'autumn-chat-v1.1.0';
+const APP_SHELL = ['./', './index.html', './manifest.json', './logo.png', './favicon-32x32.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

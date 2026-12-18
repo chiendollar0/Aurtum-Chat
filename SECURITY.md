@@ -1,4 +1,4 @@
-# Chính sách bảo mật — Pyincc - Aurtum Chat
+# Chính sách bảo mật — Autumn Chat
 
 Bản quyền thuộc **Pyincc** (`bothelper.vn`). Dự án này nên được lưu ở **Private repository** để bảo vệ mã nguồn và cấu hình thương mại.
 
@@ -7,7 +7,7 @@ Bản quyền thuộc **Pyincc** (`bothelper.vn`). Dự án này nên được l
 Vui lòng **không** mở Issue công khai nếu phát hiện lỗ hổng bảo mật hoặc lộ token. Gửi email trực tiếp tới:
 
 - **Email**: `pyincc@bothelper.vn`
-- **Tiêu đề**: `[SECURITY] Pyincc - Aurtum Chat — <tóm tắt ngắn>`
+- **Tiêu đề**: `[SECURITY] Autumn Chat — <tóm tắt ngắn>`
 
 ## Nguyên tắc bảo mật bắt buộc
 

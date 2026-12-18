@@ -1,4 +1,4 @@
-# Tài liệu Pyincc - Aurtum Chat
+# Tài liệu Pyincc - Autumn Chat
 
 | # | Tài liệu | Nội dung chính |
 |---|---|---|

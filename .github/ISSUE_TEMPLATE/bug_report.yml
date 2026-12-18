@@ -1,5 +1,5 @@
 name: Báo lỗi (Bug Report)
-description: Báo cáo lỗi của Aurtum Chat (webhook, AI, UI hoặc build APK)
+description: Báo cáo lỗi của Autumn Chat (webhook, AI, UI hoặc build APK)
 title: "[Bug]: "
 labels: ["bug"]
 body:

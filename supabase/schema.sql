@@ -1,5 +1,5 @@
 -- ============================================================
--- Aurtum Chat (Powered by Pyincc) — Supabase Database Schema
+-- Pyincc - Autumn Chat — Supabase Database Schema
 -- Chạy trong Supabase Dashboard -> SQL Editor -> Run
 -- ============================================================
 
