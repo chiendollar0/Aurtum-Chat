@@ -77,7 +77,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-    IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
+    IF auth.role() IS DISTINCT FROM 'service_role'
+       AND auth.uid() IS NOT NULL
+       AND NOT public.is_admin() THEN
         IF NEW.role IS DISTINCT FROM OLD.role OR NEW.active IS DISTINCT FROM OLD.active THEN
             RAISE EXCEPTION 'Only an active admin can change role or active status';
         END IF;

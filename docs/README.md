@@ -10,3 +10,4 @@
 | 6 | [Custom Domain](./06-custom-domain.md) | Gắn subdomain riêng (ví dụ `api.bothelper.vn`) |
 | 7 | [Troubleshooting](./07-troubleshooting.md) | Xử lý lỗi Webhook, AI, Auth/RLS, Build APK |
 | 8 | [Architecture](./08-architecture.md) | Kiến trúc tổng thể & luồng dữ liệu |
+| 9 | [Demo Users & Zalo Token Refresh](./09-demo-users-and-zalo-token-refresh.md) | Tạo tài khoản demo an toàn và tự động refresh token Zalo OA |

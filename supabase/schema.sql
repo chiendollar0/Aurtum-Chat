@@ -109,7 +109,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-    IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
+    IF auth.role() IS DISTINCT FROM 'service_role'
+       AND auth.uid() IS NOT NULL
+       AND NOT public.is_admin() THEN
         IF NEW.role IS DISTINCT FROM OLD.role OR NEW.active IS DISTINCT FROM OLD.active THEN
             RAISE EXCEPTION 'Only an active admin can change role or active status';
         END IF;
@@ -139,9 +141,19 @@ CREATE TABLE IF NOT EXISTS public.webhook_event_receipts (
     PRIMARY KEY (platform, external_message_id)
 );
 
+CREATE TABLE IF NOT EXISTS public.zalo_tokens (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    access_token TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE public.webhook_event_receipts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.webhook_event_receipts FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.webhook_event_receipts TO service_role;
+ALTER TABLE public.zalo_tokens ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.zalo_tokens FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.zalo_tokens TO service_role;
 
 INSERT INTO public.webhook_event_receipts (platform, external_message_id)
 SELECT DISTINCT c.platform, m.external_message_id

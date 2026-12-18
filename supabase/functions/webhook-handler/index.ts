@@ -33,6 +33,16 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 });
 
+async function getZaloAccessToken(): Promise<string> {
+  const { data, error } = await supabase
+    .from('zalo_tokens')
+    .select('access_token')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw new Error(`Load Zalo access token failed: ${error.message}`);
+  return data?.access_token || ZALO_OA_ACCESS_TOKEN;
+}
+
 function timingSafeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -250,7 +260,8 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
   }
 
   if (platform === 'zalo') {
-    if (!ZALO_OA_ACCESS_TOKEN) {
+    const accessToken = await getZaloAccessToken();
+    if (!accessToken) {
       console.warn('ZALO_OA_ACCESS_TOKEN not set');
       return false;
     }
@@ -258,7 +269,7 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        access_token: ZALO_OA_ACCESS_TOKEN,
+        access_token: accessToken,
       },
       body: JSON.stringify({
         recipient: { user_id: recipientId },

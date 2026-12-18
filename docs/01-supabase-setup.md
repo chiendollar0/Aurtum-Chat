@@ -49,12 +49,16 @@ supabase secrets set \
   META_APP_SECRET="your_meta_app_secret" \
   META_PAGE_ACCESS_TOKEN="your_page_access_token" \
   ZALO_APP_ID="your_zalo_app_id" \
-  ZALO_OA_ACCESS_TOKEN="your_zalo_oa_token" \
-  ZALO_OA_SECRET="your_zalo_oa_secret"
+  ZALO_APP_SECRET="your_zalo_app_secret" \
+  ZALO_OA_SECRET="your_zalo_oa_secret" \
+  REFRESH_TRIGGER_SECRET="long-random-secret"
 
 supabase functions deploy webhook-handler --no-verify-jwt
 supabase functions deploy send-message
+supabase functions deploy refresh-zalo-token --no-verify-jwt
 ```
+
+Với project mới, `schema.sql` đã tạo bảng `public.zalo_tokens`. Với project hiện hữu, chạy migration `004_zalo_token_storage.sql` sau migration `003_security_hardening.sql`, trước khi deploy functions. Sau đó thêm Zalo access/refresh token ban đầu theo hướng dẫn tại [`03-zalo-setup.md`](./03-zalo-setup.md). Không lưu service-role key trong GitHub Secrets hoặc client app.
 
 ## 1.5 Kiểm tra nhanh
 ```bash
