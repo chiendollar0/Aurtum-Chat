@@ -1,4 +1,4 @@
-# Aurtum Chat — Powered by Pyincc
+# Pyincc - Aurtum Chat
 
 Hộp thư đa kênh gọn nhẹ tích hợp AI tự động trả lời (**Facebook Page**, **Instagram DM**, **Zalo OA**) xây dựng trên **Supabase Serverless + Google Gemini + HTML/JS thuần + Capacitor 6**.
 

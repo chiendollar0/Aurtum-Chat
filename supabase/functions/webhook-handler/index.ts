@@ -1,4 +1,4 @@
-// Aurtum Chat (Powered by Pyincc) — Supabase Edge Function: webhook-handler
+// Pyincc - Aurtum Chat — Supabase Edge Function: webhook-handler
 // Deploy: supabase functions deploy webhook-handler --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';

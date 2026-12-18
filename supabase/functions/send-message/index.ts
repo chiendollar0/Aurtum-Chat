@@ -1,4 +1,4 @@
-// Aurtum Chat (Powered by Pyincc) — Supabase Edge Function: send-message
+// Pyincc - Aurtum Chat — Supabase Edge Function: send-message
 // Deploy: supabase functions deploy send-message
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';

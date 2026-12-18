@@ -1,4 +1,4 @@
-# Tài liệu Aurtum Chat (Powered by Pyincc)
+# Tài liệu Pyincc - Aurtum Chat
 
 | # | Tài liệu | Nội dung chính |
 |---|---|---|

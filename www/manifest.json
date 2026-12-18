@@ -1,6 +1,6 @@
 {
-  "name": "Aurtum Chat — Powered by Pyincc",
-  "short_name": "Aurtum Chat",
+  "name": "Pyincc - Aurtum Chat",
+  "short_name": "Pyincc - Aurtum Chat",
   "description": "Hộp thư đa kênh AI tự động trả lời (Facebook, Instagram, Zalo OA) — Powered by Pyincc",
   "start_url": "./index.html",
   "display": "standalone",

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.pyincc.aurtumchat',
-  appName: 'Aurtum Chat',
+  appName: 'Pyincc - Aurtum Chat',
   webDir: 'www',
   server: {
     androidScheme: 'https',

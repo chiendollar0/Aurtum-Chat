@@ -1,4 +1,4 @@
-# 8. Kiến trúc hệ thống — Aurtum Chat (Powered by Pyincc)
+# 8. Kiến trúc hệ thống — Pyincc - Aurtum Chat
 
 ```mermaid
 flowchart TB

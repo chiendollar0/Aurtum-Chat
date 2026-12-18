@@ -1,4 +1,4 @@
-# 1. Cài đặt Supabase — Aurtum Chat
+# 1. Cài đặt Supabase — Pyincc - Aurtum Chat
 
 ## 1.1 Tạo project
 1. Truy cập [app.supabase.com](https://app.supabase.com/) → **New project**.

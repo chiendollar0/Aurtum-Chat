@@ -2,7 +2,7 @@
   "name": "aurtum-chat",
   "version": "1.0.0",
   "private": true,
-  "description": "Aurtum Chat — Omnichannel AI Customer Support SuperApp (Powered by Pyincc)",
+  "description": "Pyincc - Aurtum Chat — Omnichannel AI Customer Support SuperApp",
   "author": "Pyincc (pyincc@bothelper.vn)",
   "type": "module",
   "scripts": {
