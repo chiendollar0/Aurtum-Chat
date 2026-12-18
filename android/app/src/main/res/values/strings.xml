@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">Pyincc - Aurtum Chat</string>
-    <string name="title_activity_main">Pyincc - Aurtum Chat</string>
-    <string name="package_name">com.pyincc.aurtumchat</string>
-    <string name="custom_url_scheme">com.pyincc.aurtumchat</string>
-</resources>

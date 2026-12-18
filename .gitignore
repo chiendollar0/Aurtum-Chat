@@ -6,6 +6,7 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+www/config.js
 prompt.txt
 *.keystore
 *.jks

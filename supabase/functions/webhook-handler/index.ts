@@ -1,4 +1,4 @@
-// Pyincc - Aurtum Chat — Supabase Edge Function: webhook-handler
+// Pyincc - Autumn Chat — Supabase Edge Function: webhook-handler
 // Deploy: supabase functions deploy webhook-handler --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -19,7 +19,7 @@ const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
 const AI_SYSTEM_PROMPT =
   Deno.env.get('AI_SYSTEM_PROMPT') ??
-  "Bạn là nhân viên chăm sóc khách hàng của Aurtum Chat (Powered by Pyincc). Luôn xưng 'em', gọi khách là 'anh/chị'. Trả lời ngắn gọn, lịch sự, hữu ích.";
+  "Bạn là nhân viên chăm sóc khách hàng của Pyincc - Autumn Chat. Luôn xưng 'em', gọi khách là 'anh/chị'. Trả lời ngắn gọn, lịch sự, hữu ích.";
 
 const META_VERIFY_TOKEN = Deno.env.get('META_VERIFY_TOKEN') ?? '';
 const META_APP_SECRET = Deno.env.get('META_APP_SECRET') ?? '';
@@ -77,7 +77,8 @@ async function verifyZaloMac(
   const payload = `${appId}${rawBody}${timestamp}${ZALO_OA_SECRET}`;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
   const actualHex = bytesToHex(digest).toLowerCase();
-  return timingSafeEqualHex(actualHex, macHeader.toLowerCase());
+  const normalizedMac = macHeader.trim().replace(/^mac=/i, '').toLowerCase();
+  return timingSafeEqualHex(actualHex, normalizedMac);
 }
 
 function normalizePayload(body: Record<string, unknown>): NormalizedMessage[] {
@@ -330,7 +331,7 @@ Deno.serve(async (req: Request) => {
       return new Response('Forbidden', { status: 403 });
     }
 
-    return new Response(JSON.stringify({ error: 0, message: 'success', service: 'aurtum-chat' }), {
+    return new Response(JSON.stringify({ error: 0, message: 'success', service: 'autumn-chat' }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });

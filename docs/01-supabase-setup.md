@@ -1,4 +1,4 @@
-# 1. Cài đặt Supabase — Pyincc - Aurtum Chat
+# 1. Cài đặt Supabase — Autumn Chat
 
 ## 1.1 Tạo project
 1. Truy cập [app.supabase.com](https://app.supabase.com/) → **New project**.
@@ -34,7 +34,7 @@ supabase link --project-ref <PROJECT_REF>
 supabase secrets set \
   GEMINI_API_KEY="AIzaSy..." \
   GEMINI_MODEL="gemini-2.5-flash" \
-  META_VERIFY_TOKEN="aurtum_verify_2026" \
+  META_VERIFY_TOKEN="autumn_verify_2026" \
   META_APP_SECRET="your_meta_app_secret" \
   META_PAGE_ACCESS_TOKEN="your_page_access_token" \
   ZALO_OA_ACCESS_TOKEN="your_zalo_oa_token" \
@@ -46,6 +46,6 @@ supabase functions deploy send-message
 
 ## 1.5 Kiểm tra nhanh
 ```bash
-curl "https://<PROJECT_REF>.supabase.co/functions/v1/webhook-handler?hub.mode=subscribe&hub.verify_token=aurtum_verify_2026&hub.challenge=hello123"
+curl "https://<PROJECT_REF>.supabase.co/functions/v1/webhook-handler?hub.mode=subscribe&hub.verify_token=autumn_verify_2026&hub.challenge=hello123"
 # Kết quả mong đợi: hello123
 ```

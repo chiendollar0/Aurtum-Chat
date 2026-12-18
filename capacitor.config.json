@@ -1,6 +1,6 @@
 {
-  "appId": "com.pyincc.aurtumchat",
-  "appName": "Pyincc - Aurtum Chat",
+  "appId": "com.pyincc.autumnchat",
+  "appName": "Autumn Chat",
   "webDir": "www",
   "server": {
     "androidScheme": "https",

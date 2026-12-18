@@ -1,5 +1,5 @@
 ## Tóm tắt thay đổi
-- Thay đổi:
+- Mô tả thay đổi
 
 ## Loại thay đổi
 - [ ] Sửa lỗi (`fix`)

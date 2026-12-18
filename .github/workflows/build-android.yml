@@ -24,7 +24,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -32,8 +31,33 @@ jobs:
           distribution: 'temurin'
           java-version: 17
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Inject Supabase config
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Thiếu secret SUPABASE_URL hoặc SUPABASE_ANON_KEY"
+            exit 1
+          fi
+          cat > www/config.js <<EOF
+          window.AUTUMN_CONFIG = {
+            SUPABASE_URL: "${SUPABASE_URL}",
+            SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY}"
+          };
+          EOF
+
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
       - name: Add & Sync Android platform
         run: |
@@ -45,43 +69,58 @@ jobs:
 
       - name: Build Debug APK
         if: github.event.inputs.build_type != 'release'
-        run: cd android && ./gradlew assembleDebug
+        run: cd android && ./gradlew assembleDebug --no-daemon
 
       - name: Upload Debug APK
         if: github.event.inputs.build_type != 'release'
         uses: actions/upload-artifact@v4
         with:
-          name: aurtum-chat-debug-apk
+          name: autumn-chat-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Decode Keystore (Release)
+      - name: Decode Keystore & Inject Release Signing
         if: github.event.inputs.build_type == 'release'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "Missing ANDROID_KEYSTORE_BASE64 secret" && exit 1
-          fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/release.keystore
-
-      - name: Build Release APK
-        if: github.event.inputs.build_type == 'release'
-        env:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "Missing one or more ANDROID_KEYSTORE_* secrets"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/release.keystore
           cat > android/keystore.properties <<EOF
           storeFile=../release.keystore
           storePassword=${KEYSTORE_PASS}
           keyAlias=${KEY_ALIAS}
           keyPassword=${KEY_PASS}
           EOF
-          cd android && ./gradlew assembleRelease
+          python3 - << 'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text(encoding="utf-8")
+          if "keystoreProperties" not in s:
+              header = """def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file("keystore.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+          }
+          """
+              s = s.replace("android {", header + "\nandroid {\n    signingConfigs {\n        release {\n            if (keystorePropertiesFile.exists()) {\n                storeFile file(keystoreProperties['storeFile'])\n                storePassword keystoreProperties['storePassword']\n                keyAlias keystoreProperties['keyAlias']\n                keyPassword keystoreProperties['keyPassword']\n            }\n        }\n    }", 1)
+              s = s.replace("minifyEnabled false", "signingConfig signingConfigs.release\n            minifyEnabled false", 1)
+              p.write_text(s, encoding="utf-8")
+          PY
+
+      - name: Build Release APK
+        if: github.event.inputs.build_type == 'release'
+        run: cd android && ./gradlew assembleRelease --no-daemon
 
       - name: Upload Release APK
         if: github.event.inputs.build_type == 'release'
         uses: actions/upload-artifact@v4
         with:
-          name: aurtum-chat-release-apk
+          name: autumn-chat-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk

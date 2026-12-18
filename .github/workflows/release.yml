@@ -23,12 +23,39 @@ jobs:
           distribution: 'temurin'
           java-version: 17
 
-      - run: npm install
-      - run: |
+      - uses: android-actions/setup-android@v3
+
+      - name: Inject Supabase config
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Thiếu secret SUPABASE_URL hoặc SUPABASE_ANON_KEY"
+            exit 1
+          fi
+          cat > www/config.js <<EOF
+          window.AUTUMN_CONFIG = {
+            SUPABASE_URL: "${SUPABASE_URL}",
+            SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY}"
+          };
+          EOF
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build Debug APK
+        run: |
           [ -d android ] || npx cap add android
           npx cap sync android
           chmod +x android/gradlew
-          cd android && ./gradlew assembleDebug
+          cd android && ./gradlew assembleDebug --no-daemon
 
       - name: Generate SHA256 checksum
         run: |

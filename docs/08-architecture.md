@@ -1,4 +1,4 @@
-# 8. Kiến trúc hệ thống — Pyincc - Aurtum Chat
+# 8. Kiến trúc hệ thống — Pyincc - Autumn Chat
 
 ```mermaid
 flowchart TB
@@ -7,7 +7,7 @@ flowchart TB
   WH -->|Nếu ai_enabled = true| AI["Google Gemini API\n(gemini-2.5-flash)"]
   AI -->|Trả lời tự động| WH
   WH -->|Gửi phản hồi| C
-  DB -->|WebSocket Realtime| APP["Aurtum Chat\n(PWA / Capacitor 6 Android)"]
+  DB -->|WebSocket Realtime| APP["Autumn Chat\n(PWA / Capacitor 6 Android)"]
   APP -->|Đăng nhập JWT| AUTH["Supabase Auth"]
   APP -->|Gửi thủ công + JWT| SM["Edge Function: send-message"]
   SM -->|Graph API / Zalo OA API| C
@@ -15,7 +15,7 @@ flowchart TB
 ```
 
 ## Tóm tắt tầng kỹ thuật
-- **Frontend**: HTML/CSS/JS thuần + PWA (`www/index.html`, `manifest.json`, `sw.js`), bọc native bằng Capacitor 6 (`com.pyincc.aurtumchat`).
+- **Frontend**: HTML/CSS/JS thuần + PWA (`www/index.html`, `manifest.json`, `sw.js`), bọc native bằng Capacitor 6 (`com.pyincc.autumnchat`).
 - **Backend**: 2 Supabase Edge Functions (`webhook-handler` tắt JWT nhưng verify chữ ký nền tảng; `send-message` xác thực JWT bằng `auth.getUser()`).
 - **Database**: PostgreSQL với `conversations`, `messages`, index tối ưu và RLS bảo vệ bởi Supabase Auth (`TO authenticated`).
 - **AI**: Google Gemini (`gemini-2.5-flash`), lấy 6 tin gần nhất và gộp role liên tiếp trước khi gọi API.

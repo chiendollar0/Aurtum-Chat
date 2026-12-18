@@ -1,16 +1,16 @@
-# Pyincc - Aurtum Chat
+# Pyincc - Autumn Chat
 
 Hộp thư đa kênh gọn nhẹ tích hợp AI tự động trả lời (**Facebook Page**, **Instagram DM**, **Zalo OA**) xây dựng trên **Supabase Serverless + Google Gemini + HTML/JS thuần + Capacitor 6**.
 
-- **App ID**: `com.pyincc.aurtumchat`
-- **Phiên bản**: `v1.0.0`
+- **App ID**: `com.pyincc.autumnchat`
+- **Phiên bản**: `v1.1.0`
 - **Đơn vị phát triển**: Pyincc — [bothelper.vn](https://www.bothelper.vn)
 - **Liên hệ**: `pyincc@bothelper.vn`
 
 ## Cấu trúc dự án
 
 ```text
-aurtum-chat/
+autumn-chat/
 ├── www/                         # Web UI & PWA thuần (nhẹ, tối ưu cho máy yếu)
 │   ├── index.html
 │   ├── manifest.json
@@ -45,7 +45,3 @@ aurtum-chat/
 ## Tài liệu chi tiết
 
 Xem [`docs/README.md`](./docs/README.md).
-
-## Đóng góp
-
-Xem [`CONTRIBUTING.md`](./CONTRIBUTING.md) để biết quy trình đóng góp.
