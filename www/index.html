@@ -523,19 +523,16 @@
     async function loadProfile() {
       state.profile = null;
       if (!state.session?.user || !state.sb) return;
-      const { data } = await state.sb
+      const { data, error } = await state.sb
         .from('profiles')
         .select('*')
         .eq('id', state.session.user.id)
         .maybeSingle();
 
-      state.profile = data || {
-        id: state.session.user.id,
-        email: state.session.user.email,
-        display_name: state.session.user.email?.split('@')[0] || 'User',
-        role: 'agent',
-        active: true,
-      };
+      if (error) throw error;
+      if (!data) throw new Error('Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.');
+      if (!data.active) throw new Error('Tài khoản đã bị khóa. Liên hệ quản trị viên.');
+      state.profile = data;
     }
 
     function renderConversations() {
@@ -786,6 +783,15 @@
         }
       } catch (e) {
         console.warn('Khôi phục phiên lỗi:', e);
+        if (state.session) {
+          try {
+            await state.sb?.auth.signOut({ scope: 'local' });
+          } catch (signOutError) {
+            console.warn('Không thể xóa phiên đăng nhập cục bộ:', signOutError);
+          }
+        }
+        state.session = null;
+        state.profile = null;
       }
     }
 
@@ -820,6 +826,13 @@
         enterApp('live');
         toast('Đăng nhập thành công');
       } catch (err) {
+        try {
+          await state.sb.auth.signOut({ scope: 'local' });
+        } catch (signOutError) {
+          console.warn('Không thể xóa phiên đăng nhập cục bộ:', signOutError);
+        }
+        state.session = null;
+        state.profile = null;
         toast('Lỗi: ' + (err?.message || err));
       } finally {
         btn.disabled = false;

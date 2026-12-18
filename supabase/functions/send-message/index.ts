@@ -52,6 +52,9 @@ Deno.serve(async (req: Request) => {
     if (!cleanConversationId || !cleanPlatform || !cleanRecipient || !cleanText) {
       return json({ error: 'Missing fields' }, 400);
     }
+    if (!['facebook', 'instagram', 'zalo'].includes(cleanPlatform)) {
+      return json({ error: 'Nền tảng gửi tin chưa được hỗ trợ' }, 400);
+    }
 
     // Check conversation access via RLS
     const { data: conv, error: convError } = await userClient
@@ -138,8 +141,6 @@ Deno.serve(async (req: Request) => {
       });
       ok = res.ok;
       if (!ok) errDetail = await res.text();
-    } else {
-      ok = true;
     }
 
     if (!ok) {

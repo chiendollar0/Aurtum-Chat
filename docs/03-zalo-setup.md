@@ -5,10 +5,12 @@
 3. Set secrets vào Supabase:
    ```bash
    supabase secrets set \
+     ZALO_APP_ID="<app_id>" \
      ZALO_OA_ACCESS_TOKEN="<token>" \
      ZALO_OA_SECRET="<secret_key>" \
      ZALO_REFRESH_TOKEN="<refresh_token>"
    ```
+   Webhook từ chối request nếu thiếu `ZALO_APP_ID` hoặc `ZALO_OA_SECRET`, hoặc MAC không hợp lệ.
 4. Cấu hình **Webhook URL**: `https://<PROJECT_REF>.supabase.co/functions/v1/webhook-handler`
    - Subscribe: `user_send_text`, `user_send_image`, `user_send_sticker`, `user_send_link`.
 5. **Lưu ý xoay vòng Refresh Token OAuth v4**:

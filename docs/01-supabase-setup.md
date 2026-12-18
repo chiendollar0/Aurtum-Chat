@@ -11,20 +11,31 @@
 
 > Không đưa `service_role` key vào `www/index.html` hoặc client app.
 
-## 1.2 Chạy Schema SQL
-Mở **SQL Editor → New query**, dán toàn bộ nội dung file [`../supabase/schema.sql`](../supabase/schema.sql) và bấm **Run**.
+## 1.2 Khởi tạo hoặc cập nhật database
+
+Với project mới, mở **SQL Editor → New query**, chạy toàn bộ file [`../supabase/schema.sql`](../supabase/schema.sql). File này khởi tạo các bảng, hồ sơ agent/admin, phân quyền theo hội thoại, RLS và RPC ghi webhook có chống trùng.
+
+Với project đã triển khai trước đây, sao lưu database rồi chạy lần lượt migration chưa áp dụng trong `supabase/migrations/`. Tối thiểu cần `002_multi_user_rls.sql` và `003_security_hardening.sql`. Không chạy lại `schema.sql` trên project đang hoạt động; schema này dành cho cài mới và sẽ đồng bộ policy.
 
 File này tự tạo:
-- Bảng `conversations` và `messages`
+- Bảng `conversations`, `messages`, `profiles` và receipt chống xử lý webhook trùng
 - Index truy vấn nhanh
 - Bật Realtime cho cả 2 bảng
-- Bật RLS bảo vệ bằng Supabase Auth (`TO authenticated`)
+- Bật RLS theo assignment và trạng thái tài khoản
+- RPC ghi inbound message cùng receipt trong một transaction
 
 ## 1.3 Tạo tài khoản quản trị (bắt buộc)
 Vì `schema.sql` bật RLS chỉ cho phép user đã đăng nhập:
 1. Vào **Authentication → Users → Add user → Create new user**.
 2. Nhập email quản trị (ví dụ `pyincc@bothelper.vn`) và mật khẩu mạnh, tích **Auto Confirm User**.
 3. Vào **Authentication → Providers → Email** (hoặc **Settings**): tắt **Allow new users to sign up** nếu chỉ mình bạn dùng app.
+4. Trong SQL Editor, cấp quyền admin cho tài khoản đầu tiên:
+   ```sql
+   update public.profiles
+   set role = 'admin'
+   where email = 'admin@example.com';
+   ```
+   Thay email ví dụ bằng email quản trị thực tế.
 
 ## 1.4 Set Secrets & Deploy Edge Functions
 ```bash
@@ -37,6 +48,7 @@ supabase secrets set \
   META_VERIFY_TOKEN="autumn_verify_2026" \
   META_APP_SECRET="your_meta_app_secret" \
   META_PAGE_ACCESS_TOKEN="your_page_access_token" \
+  ZALO_APP_ID="your_zalo_app_id" \
   ZALO_OA_ACCESS_TOKEN="your_zalo_oa_token" \
   ZALO_OA_SECRET="your_zalo_oa_secret"
 

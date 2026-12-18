@@ -34,7 +34,7 @@ autumn-chat/
 
 ## Bắt đầu nhanh (3 bước)
 
-1. **Supabase**: Tạo project (region Singapore), chạy `supabase/schema.sql`, tạo tài khoản admin trong **Authentication → Users**, tắt **Confirm email** nếu dùng nội bộ, và tắt **Allow new users to sign up**.
+1. **Supabase**: Tạo project (region Singapore), chạy `supabase/schema.sql`, tạo user trong **Authentication → Users**, rồi cấp role `admin` cho profile đầu tiên theo hướng dẫn tại `docs/01-supabase-setup.md`. Nếu dùng nội bộ, tắt **Confirm email** và **Allow new users to sign up**.
 2. **Edge Functions**: Set secrets theo `.env.example`, sau đó deploy:
    ```bash
    supabase functions deploy webhook-handler --no-verify-jwt
