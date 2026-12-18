@@ -11,16 +11,16 @@ liệu và thay đổi mã nguồn.
 
 ## Thiết lập repo
 
-Bạn cần Git để làm việc với repo:
+Bạn cần Git và Node.js 20 hoặc mới hơn:
 
 ```bash
 git clone https://github.com/chiendollar0/Aurtum-Chat.git
 cd Aurtum-Chat
+npm install
 ```
 
-Hiện repo mới có README giới thiệu, chưa có dependency, lệnh build hay bộ test riêng của dự án.
-Khi các thành phần này được bổ sung, hãy cập nhật hướng dẫn thiết lập và kiểm tra tương ứng cùng
-với thay đổi.
+Để chạy thử web UI chỉ cần serve thư mục `www/` bằng một static server. JDK 17 và Android SDK
+chỉ cần thiết khi build APK local.
 
 ## Thực hiện thay đổi
 

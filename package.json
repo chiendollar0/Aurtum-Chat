@@ -1,0 +1,28 @@
+{
+  "name": "aurtum-chat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aurtum Chat — Omnichannel AI Customer Support SuperApp (Powered by Pyincc)",
+  "author": "Pyincc (pyincc@bothelper.vn)",
+  "type": "module",
+  "scripts": {
+    "cap:add:android": "cap add android",
+    "cap:sync": "cap sync android",
+    "cap:open": "cap open android",
+    "build:apk": "bash scripts/build-apk.sh",
+    "bump:patch": "node scripts/bump-version.mjs patch",
+    "bump:minor": "node scripts/bump-version.mjs minor",
+    "bump:major": "node scripts/bump-version.mjs major"
+  },
+  "dependencies": {
+    "@capacitor/app": "^6.0.0",
+    "@capacitor/browser": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/local-notifications": "^6.0.0",
+    "@capacitor/push-notifications": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/cli": "^6.0.0"
+  }
+}

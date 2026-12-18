@@ -1,0 +1,47 @@
+name: Refresh Zalo OA Token
+
+on:
+  schedule:
+    - cron: '0 */12 * * *'
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Refresh Zalo OAuth v4 & sync to Supabase Secrets
+        env:
+          ZALO_APP_ID: ${{ secrets.ZALO_APP_ID }}
+          ZALO_APP_SECRET: ${{ secrets.ZALO_APP_SECRET }}
+          ZALO_REFRESH_TOKEN: ${{ secrets.ZALO_REFRESH_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          RESP=$(curl -sf -X POST "https://oauth.zaloapp.com/v4/oa/access_token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            -H "secret_key: ${ZALO_APP_SECRET}" \
+            -d "refresh_token=${ZALO_REFRESH_TOKEN}" \
+            -d "app_id=${ZALO_APP_ID}" \
+            -d "grant_type=refresh_token")
+
+          NEW_ACCESS=$(echo "$RESP" | jq -r '.access_token // empty')
+          NEW_REFRESH=$(echo "$RESP" | jq -r '.refresh_token // empty')
+
+          if [ -z "$NEW_ACCESS" ]; then
+            echo "Zalo token refresh failed"
+            echo "$RESP" | jq 'del(.access_token, .refresh_token)'
+            exit 1
+          fi
+
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
+            "ZALO_OA_ACCESS_TOKEN=${NEW_ACCESS}" \
+            "ZALO_REFRESH_TOKEN=${NEW_REFRESH}"
+
+          echo "✅ Updated ZALO_OA_ACCESS_TOKEN and ZALO_REFRESH_TOKEN in Supabase Secrets."
+          echo "Lưu ý: Nếu dùng GitHub Secret làm nguồn đầu vào cho lần chạy kế tiếp, cần cập nhật lại ZALO_REFRESH_TOKEN bằng GitHub API hoặc lưu refresh_token mới trong bảng bảo mật trên Supabase."

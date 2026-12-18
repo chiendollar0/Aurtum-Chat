@@ -1,0 +1,11 @@
+{
+  "name": "Aurtum Chat — Powered by Pyincc",
+  "short_name": "Aurtum Chat",
+  "description": "Hộp thư đa kênh AI tự động trả lời (Facebook, Instagram, Zalo OA) — Powered by Pyincc",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#070B14",
+  "theme_color": "#00E5FF",
+  "orientation": "portrait-primary",
+  "icons": []
+}

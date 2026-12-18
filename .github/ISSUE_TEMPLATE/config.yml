@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Hỗ trợ riêng / Bảo mật
+    url: mailto:pyincc@bothelper.vn
+    about: Liên hệ trực tiếp Pyincc (không đăng API key hoặc token công khai)

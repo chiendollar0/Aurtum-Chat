@@ -1,0 +1,35 @@
+name: Báo lỗi (Bug Report)
+description: Báo cáo lỗi của Aurtum Chat (webhook, AI, UI hoặc build APK)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Mô tả lỗi
+      placeholder: Chuyện gì đã xảy ra?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Khu vực bị lỗi
+      options:
+        - Webhook (Meta / Zalo)
+        - Gemini AI Auto-Reply
+        - Giao diện Web / PWA
+        - Build APK Android
+        - Supabase Auth / RLS
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log (ĐÃ che API Key / Secret / Password)
+      render: text
