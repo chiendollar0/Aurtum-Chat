@@ -943,10 +943,14 @@
       updateThreadHeader(conv);
       renderConversations();
       if (state.mode === 'live') {
-        const { error } = await state.sb.from('conversations').update({ ai_enabled: next }).eq('id', conv.id);
+        const { error } = await state.sb.rpc('set_conversation_ai_enabled', {
+          p_conversation_id: conv.id,
+          p_enabled: next,
+        });
         if (error) {
           conv.ai_enabled = !next;
           updateThreadHeader(conv);
+          renderConversations();
           return toast('Không cập nhật được AI: ' + error.message);
         }
       }
