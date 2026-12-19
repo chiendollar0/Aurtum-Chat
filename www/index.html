@@ -738,7 +738,6 @@
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') {
             $('conn-label').textContent = 'Realtime';
-            $('conn-status').classList.remove('demo');
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
             $('conn-label').textContent = 'Realtime lỗi';
             console.warn('Supabase Realtime status:', status);
@@ -758,11 +757,10 @@
       const role = state.profile?.role || 'agent';
 
       $('topbar-user').textContent = `${displayName} • ${role.toUpperCase()}`;
-      $('set-email').textContent = state.session?.user?.email || 'demo@bothelper.vn';
+      $('set-email').textContent = state.session?.user?.email || '—';
       $('set-name').textContent = displayName;
       $('set-role').textContent = role;
 
-      pill.classList.remove('demo');
       $('conn-label').textContent = 'Đang kết nối...';
       $('set-conn').textContent = 'Đã cấu hình';
       renderConversations();
