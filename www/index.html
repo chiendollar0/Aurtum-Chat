@@ -522,7 +522,7 @@
 
     async function loadProfile() {
       state.profile = null;
-      if (!state.session?.user || !state.sb) return;
+      if (!state.session?.user || !state.sb) return null;
       const { data, error } = await state.sb
         .from('profiles')
         .select('*')
@@ -530,9 +530,29 @@
         .maybeSingle();
 
       if (error) throw error;
-      if (!data) throw new Error('Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.');
-      if (!data.active) throw new Error('Tài khoản đã bị khóa. Liên hệ quản trị viên.');
-      state.profile = data;
+      state.profile = data || null;
+      return state.profile;
+    }
+
+    async function rejectInactiveSession(reason) {
+      try {
+        await state.sb?.auth.signOut({ scope: 'local' });
+      } catch (signOutError) {
+        console.warn('Không thể xóa phiên không hợp lệ:', signOutError);
+      }
+      if (state.channel && state.sb) {
+        try { await state.sb.removeChannel(state.channel); } catch {}
+        state.channel = null;
+      }
+      state.session = null;
+      state.profile = null;
+      state.conversations = [];
+      state.messages = [];
+      state.selectedId = null;
+      $('app-view').classList.add('hidden');
+      $('login-view').classList.remove('hidden');
+      $('login-pass').value = '';
+      toast(reason || 'Tài khoản không khả dụng');
     }
 
     function renderConversations() {
@@ -773,25 +793,26 @@
       try {
         const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
         state.sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
-        const { data } = await state.sb.auth.getSession();
+        const { data, error } = await state.sb.auth.getSession();
+        if (error) throw error;
         if (data?.session) {
           state.session = data.session;
-          await loadProfile();
+          const profile = await loadProfile();
+          if (!profile || profile.active !== true) {
+            await rejectInactiveSession(
+              !profile
+                ? 'Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.'
+                : 'Tài khoản đã bị khóa. Liên hệ quản trị viên.'
+            );
+            return;
+          }
           await loadConversations();
           subscribeRealtime();
           enterApp('live');
         }
       } catch (e) {
         console.warn('Khôi phục phiên lỗi:', e);
-        if (state.session) {
-          try {
-            await state.sb?.auth.signOut({ scope: 'local' });
-          } catch (signOutError) {
-            console.warn('Không thể xóa phiên đăng nhập cục bộ:', signOutError);
-          }
-        }
-        state.session = null;
-        state.profile = null;
+        await rejectInactiveSession('Không thể khôi phục phiên đăng nhập. Vui lòng đăng nhập lại.');
       }
     }
 
@@ -820,7 +841,15 @@
         const { data, error } = await state.sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
         state.session = data.session;
-        await loadProfile();
+        const profile = await loadProfile();
+        if (!profile || profile.active !== true) {
+          await rejectInactiveSession(
+            !profile
+              ? 'Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.'
+              : 'Tài khoản đã bị khóa. Liên hệ quản trị viên.'
+          );
+          return;
+        }
         await loadConversations();
         subscribeRealtime();
         enterApp('live');
@@ -929,20 +958,7 @@
       const input = $('composer-input');
       const text = input.value.trim();
       const conv = state.conversations.find((c) => c.id === state.selectedId);
-      if (!text || !conv) return;
-      input.value = '';
-
-      // Tự nhận việc nếu chưa ai nhận
-      if (conv.assigned_to == null) {
-        if (state.mode === 'live') {
-          const { error: assignErr } = await state.sb.rpc('claim_conversation', {
-            p_conversation_id: conv.id,
-          });
-          if (assignErr) return toast('Lỗi nhận việc: ' + assignErr.message);
-        }
-        conv.assigned_to = currentUserId();
-        updateThreadHeader(conv);
-      }
+      if (!text || !conv || input.disabled) return;
 
       if (state.mode === 'demo') {
         const msg = { id: 'dm_' + Date.now(), direction: 'outbound', sender_type: 'agent', content: text, created_at: new Date().toISOString() };
@@ -951,24 +967,64 @@
         conv.last_message = text;
         conv.updated_at = msg.created_at;
         state.messages.push(msg);
+        input.value = '';
         renderMessages();
         renderConversations();
         toast('Đã gửi (chế độ demo cục bộ)');
         return;
       }
 
-      const { data, error } = await state.sb.functions.invoke('send-message', {
-        body: {
-          conversationId: conv.id,
-          platform: conv.platform,
-          recipientId: conv.sender_id,
-          text,
-        },
-      });
-      if (error || data?.error) {
-        return toast('Gửi thất bại: ' + (error?.message || data?.error));
+      input.disabled = true;
+      const conversationId = conv.id;
+      try {
+        // Claim atomically through the server-side RPC; never update assignment directly.
+        if (conv.assigned_to == null) {
+          const { error: assignErr } = await state.sb.rpc('claim_conversation', {
+            p_conversation_id: conversationId,
+          });
+          if (assignErr) throw new Error('Không thể nhận hội thoại: ' + assignErr.message);
+          conv.assigned_to = currentUserId();
+          updateThreadHeader(conv);
+        }
+
+        // send-message owns provider delivery and the single outbound DB insert.
+        const { data, error } = await state.sb.functions.invoke('send-message', {
+          body: {
+            conversationId,
+            platform: conv.platform,
+            recipientId: conv.sender_id,
+            text,
+          },
+        });
+        if (error) throw new Error(error.message || 'send-message thất bại');
+        if (data?.ok === false || data?.error) {
+          throw new Error(data.error || 'Gửi tin thất bại');
+        }
+
+        input.value = '';
+        input.style.height = 'auto';
+        toast('Đã gửi tin nhắn');
+        if (state.selectedId === conversationId) {
+          const { data: messages, error: messagesError } = await state.sb
+            .from('messages')
+            .select('*')
+            .eq('conversation_id', conversationId)
+            .order('created_at', { ascending: true })
+            .limit(100);
+          if (messagesError) {
+            console.warn('Đã gửi nhưng không tải lại được lịch sử:', messagesError);
+          } else {
+            state.messages = messages || [];
+            renderMessages();
+          }
+        }
+        await loadConversations();
+      } catch (err) {
+        toast('Lỗi gửi tin: ' + (err?.message || err));
+      } finally {
+        input.disabled = false;
+        input.focus();
       }
-      toast('Đã gửi tin nhắn');
     });
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {
