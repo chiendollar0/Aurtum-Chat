@@ -113,6 +113,7 @@ Deno.serve(async (req: Request) => {
     // Send to external platform
     let ok = false;
     let errDetail = '';
+    let providerMessageId: string | null = null;
 
     if (cleanPlatform === 'facebook' || cleanPlatform === 'instagram') {
       if (!META_PAGE_ACCESS_TOKEN) {
@@ -132,8 +133,16 @@ Deno.serve(async (req: Request) => {
           }),
         }
       );
+      const responseBody = await res.text();
+      let responseData: any = null;
+      try { responseData = responseBody ? JSON.parse(responseBody) : null; } catch {}
       ok = res.ok;
-      if (!ok) errDetail = await res.text();
+      if (!ok) {
+        errDetail = responseBody;
+      } else {
+        const id = responseData?.message_id ?? responseData?.data?.message_id ?? responseData?.message?.mid;
+        providerMessageId = id == null ? null : String(id);
+      }
     } else if (cleanPlatform === 'zalo') {
       const accessToken = await getZaloAccessToken();
       if (!accessToken) {
@@ -150,8 +159,16 @@ Deno.serve(async (req: Request) => {
           message: { text: cleanText },
         }),
       });
+      const responseBody = await res.text();
+      let responseData: any = null;
+      try { responseData = responseBody ? JSON.parse(responseBody) : null; } catch {}
       ok = res.ok;
-      if (!ok) errDetail = await res.text();
+      if (!ok) {
+        errDetail = responseBody;
+      } else {
+        const id = responseData?.data?.message_id ?? responseData?.message_id;
+        providerMessageId = id == null ? null : String(id);
+      }
     }
 
     if (!ok) {
@@ -164,6 +181,9 @@ Deno.serve(async (req: Request) => {
       direction: 'outbound',
       content: cleanText,
       sender_type: 'agent',
+      external_message_id: providerMessageId,
+      provider_message_id: providerMessageId,
+      delivery_status: 'sent',
     });
     if (messageError) {
       return json({ error: 'Tin nhắn đã gửi nhưng không lưu được vào lịch sử' }, 500);
