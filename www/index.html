@@ -724,9 +724,19 @@
             state.messages.push(msg);
             renderMessages();
           }
-          loadConversations();
+          loadConversations().catch((error) => console.warn('Realtime conversation refresh failed:', error));
         })
-        .subscribe();
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            $('conn-label').textContent = 'Realtime';
+            $('conn-status').classList.remove('demo');
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            $('conn-label').textContent = 'Realtime lỗi';
+            console.warn('Supabase Realtime status:', status);
+          } else if (status === 'CLOSED') {
+            $('conn-label').textContent = 'Realtime ngắt';
+          }
+        });
     }
 
     function enterApp(mode) {
@@ -749,7 +759,7 @@
         $('set-conn').textContent = 'Chế độ xem trước cục bộ';
       } else {
         pill.classList.remove('demo');
-        $('conn-label').textContent = 'Realtime';
+        $('conn-label').textContent = 'Đang kết nối...';
         $('set-conn').textContent = 'Đã cấu hình';
       }
       renderConversations();
