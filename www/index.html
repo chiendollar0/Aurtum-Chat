@@ -263,7 +263,7 @@
     /* Bottom Nav */
     .bottom-nav {
       height: calc(60px + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
-      flex-shrink: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+      flex-shrink: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
       background: rgba(14, 21, 37, 0.94); border-top: 1px solid var(--border);
       backdrop-filter: blur(14px);
     }
@@ -443,7 +443,24 @@
         </div>
       </section>
 
-      <!-- TAB 4: SETTINGS (KHÔNG HIỂN THỊ URL / ANON KEY) -->
+      <!-- TAB 4: ENTERTAINMENT -->
+      <section id="tab-entertainment" class="tab-panel">
+        <div class="scroll-tab">
+          <div class="grid-cards">
+            <div class="card">
+              <h3>🎬 TikTok giải trí</h3>
+              <p>Mở TikTok trong cửa sổ trình duyệt tích hợp của Autumn Chat. Đăng nhập và sử dụng theo điều khoản của TikTok.</p>
+              <button id="btn-open-tiktok" class="btn btn-primary btn-sm" type="button">Mở TikTok</button>
+            </div>
+            <div class="card">
+              <h3>ℹ️ Cách hoạt động</h3>
+              <p>Đây là trình duyệt tích hợp, không phải API TikTok Inbox. Tin nhắn TikTok chỉ được đồng bộ khi TikTok cấp API và quyền phù hợp cho ứng dụng.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: SETTINGS (KHÔNG HIỂN THỊ URL / ANON KEY) -->
       <section id="tab-settings" class="tab-panel">
         <div class="scroll-tab">
           <div class="grid-cards">
@@ -478,6 +495,7 @@
       <button class="nav-btn active" data-tab="inbox" type="button"><span class="nav-ico">💬</span><span>Hộp thư</span></button>
       <button class="nav-btn" data-tab="channels" type="button"><span class="nav-ico">🔗</span><span>Kênh</span></button>
       <button class="nav-btn" data-tab="ai" type="button"><span class="nav-ico">✨</span><span>AI Auto</span></button>
+      <button class="nav-btn" data-tab="entertainment" type="button"><span class="nav-ico">🎬</span><span>Giải trí</span></button>
       <button class="nav-btn" data-tab="settings" type="button"><span class="nav-ico">⚙️</span><span>Cài đặt</span></button>
     </nav>
   </section>
@@ -1084,6 +1102,24 @@
         document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
         $('tab-' + target).classList.add('active');
       });
+    });
+
+    $('btn-open-tiktok').addEventListener('click', async () => {
+      const button = $('btn-open-tiktok');
+      button.disabled = true;
+      try {
+        const { Browser } = await import('https://esm.sh/@capacitor/browser@6.0.0?bundle');
+        await Browser.open({
+          url: 'https://www.tiktok.com/',
+          toolbarColor: '#0E1525',
+          presentationStyle: 'fullscreen',
+        });
+      } catch (error) {
+        console.error('Không thể mở trình duyệt TikTok tích hợp:', error);
+        toast('Không mở được TikTok. Vui lòng kiểm tra kết nối mạng và thử lại.');
+      } finally {
+        button.disabled = false;
+      }
     });
 
     $('btn-change-pass').addEventListener('click', async () => {
