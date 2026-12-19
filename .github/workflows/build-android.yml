@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, build.ios]
   workflow_dispatch:
     inputs:
       build_type:
@@ -55,6 +55,12 @@ jobs:
           fi
           npx cap sync android
           chmod +x android/gradlew
+
+      - name: Generate Autumn Chat launcher icons
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          bash scripts/generate-android-icons.sh
 
       - name: Build Debug APK
         if: github.event.inputs.build_type != 'release'
