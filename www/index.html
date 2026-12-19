@@ -191,6 +191,7 @@
     .plat-facebook { background: var(--fb); }
     .plat-instagram { background: var(--ig); }
     .plat-zalo { background: var(--zalo); }
+    .plat-tiktok { background: #111827; border-color: #EC4899; }
     .conv-meta { flex: 1; min-width: 0; }
     .conv-name { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .conv-preview { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
@@ -358,6 +359,7 @@
                 <button class="chip" data-platform="facebook">Facebook</button>
                 <button class="chip" data-platform="instagram">Instagram</button>
                 <button class="chip" data-platform="zalo">Zalo OA</button>
+                <button class="chip" data-platform="tiktok">TikTok</button>
               </div>
             </div>
             <div id="conv-list" class="conv-list"></div>
@@ -406,16 +408,20 @@
         <div class="scroll-tab">
           <div class="grid-cards">
             <div class="card">
-              <h3>Facebook Page <span style="color:var(--fb);font-size:12px;">● Meta</span></h3>
-              <p>Cấu hình webhook và Page Access Token phía máy chủ qua Supabase Secrets. Giới hạn phản hồi 24 giờ.</p>
+              <h3>Facebook Page <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
+              <p>Cần Meta App, Page Access Token và webhook hợp lệ. Chỉ xác nhận hoạt động sau khi webhook và gửi thử thành công.</p>
             </div>
             <div class="card">
-              <h3>Instagram DM <span style="color:var(--ig);font-size:12px;">● Meta</span></h3>
-              <p>Dùng chung Page Access Token với Facebook Page đã liên kết tài khoản Professional.</p>
+              <h3>Instagram DM <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
+              <p>Cần Instagram Professional liên kết Facebook Page và quyền nhắn tin phù hợp từ Meta.</p>
             </div>
             <div class="card">
-              <h3>Zalo Official Account <span style="color:#60A5FA;font-size:12px;">● OA</span></h3>
-              <p>Tự động đồng bộ tin nhắn OA và xoay vòng OAuth v4 token định kỳ qua workflow phía máy chủ.</p>
+              <h3>Zalo Official Account <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
+              <p>Cần Zalo OA, webhook và OAuth token hợp lệ. Chỉ xác nhận hoạt động sau khi nhận sự kiện thực tế.</p>
+            </div>
+            <div class="card">
+              <h3>TikTok <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
+              <p>Chỉ đồng bộ hội thoại khi backend đã có API/webhook TikTok được cấp quyền. Hiện chưa xác nhận tích hợp live.</p>
             </div>
           </div>
         </div>
@@ -515,6 +521,7 @@
       if (p === 'facebook') return { cls: 'plat-facebook', ch: 'f', label: 'Facebook Page' };
       if (p === 'instagram') return { cls: 'plat-instagram', ch: 'i', label: 'Instagram DM' };
       if (p === 'zalo') return { cls: 'plat-zalo', ch: 'Z', label: 'Zalo OA' };
+      if (p === 'tiktok') return { cls: 'plat-tiktok', ch: 'T', label: 'TikTok' };
       return { cls: 'plat-facebook', ch: '?', label: p || 'Khác' };
     };
     const escapeHtml = (s) =>
@@ -644,10 +651,11 @@
 
       if (conv.assigned_to == null) {
         claimBtn.classList.remove('hidden');
+      } else if (conv.assigned_to === currentUserId()) {
+        assignedLbl.classList.remove('hidden');
+        if (isAdmin()) releaseBtn.classList.remove('hidden');
       } else if (isAdmin()) {
         releaseBtn.classList.remove('hidden');
-      } else {
-        assignedLbl.classList.remove('hidden');
       }
 
       const aiBtn = $('btn-toggle-ai');
@@ -663,10 +671,11 @@
         .limit(100);
       if (error) {
         toast('Lỗi tải hội thoại: ' + error.message);
-        return;
+        throw error;
       }
       state.conversations = data || [];
       renderConversations();
+      return true;
     }
 
     async function selectConversation(id) {
@@ -679,12 +688,7 @@
       $('thread-active').classList.remove('hidden');
       updateThreadHeader(conv);
 
-      if (conv.unread_count > 0) {
-        conv.unread_count = 0;
-        if (state.mode === 'live' && state.sb) {
-          state.sb.from('conversations').update({ unread_count: 0 }).eq('id', id).then(() => {});
-        }
-      }
+      // Backend hiện chưa có RPC đánh dấu đã đọc; không UPDATE unread_count từ client.
       renderConversations();
 
       if (state.mode === 'demo') {
@@ -907,54 +911,84 @@
     $('btn-claim').addEventListener('click', async () => {
       const conv = state.conversations.find((c) => c.id === state.selectedId);
       if (!conv) return;
-      if (state.mode === 'live') {
-        const { error } = await state.sb.rpc('claim_conversation', {
-          p_conversation_id: conv.id,
-        });
-        if (error) return toast('Lỗi nhận việc: ' + error.message);
+      const button = $('btn-claim');
+      button.disabled = true;
+      try {
+        if (state.mode === 'live') {
+          const { error } = await state.sb.rpc('claim_conversation', {
+            p_conversation_id: conv.id,
+          });
+          if (error) throw error;
+          await loadConversations();
+          const refreshed = state.conversations.find((item) => item.id === conv.id);
+          if (!refreshed || refreshed.assigned_to !== currentUserId()) {
+            throw new Error('Hội thoại đã được nhận bởi người khác hoặc quyền nhận việc đã thay đổi.');
+          }
+          updateThreadHeader(refreshed);
+        } else {
+          conv.assigned_to = currentUserId();
+          updateThreadHeader(conv);
+          renderConversations();
+        }
+        toast('Đã nhận hội thoại');
+      } catch (error) {
+        toast('Lỗi nhận việc: ' + (error?.message || error));
+      } finally {
+        button.disabled = false;
       }
-      conv.assigned_to = currentUserId();
-      updateThreadHeader(conv);
-      renderConversations();
-      toast('Đã nhận hội thoại');
     });
 
     $('btn-release').addEventListener('click', async () => {
       if (!isAdmin()) return;
       const conv = state.conversations.find((c) => c.id === state.selectedId);
       if (!conv) return;
-      if (state.mode === 'live') {
-        const { error } = await state.sb.rpc('release_conversation', {
-          p_conversation_id: conv.id,
-        });
-        if (error) return toast('Lỗi trả pool: ' + error.message);
+      const button = $('btn-release');
+      button.disabled = true;
+      try {
+        if (state.mode === 'live') {
+          const { error } = await state.sb.rpc('release_conversation', {
+            p_conversation_id: conv.id,
+          });
+          if (error) throw error;
+          await loadConversations();
+          const refreshed = state.conversations.find((item) => item.id === conv.id);
+          if (refreshed) updateThreadHeader(refreshed);
+        } else {
+          conv.assigned_to = null;
+          updateThreadHeader(conv);
+          renderConversations();
+        }
+        toast('Đã trả hội thoại về pool');
+      } catch (error) {
+        toast('Lỗi trả pool: ' + (error?.message || error));
+      } finally {
+        button.disabled = false;
       }
-      conv.assigned_to = null;
-      updateThreadHeader(conv);
-      renderConversations();
-      toast('Đã trả hội thoại về pool');
     });
 
     $('btn-toggle-ai').addEventListener('click', async () => {
       const conv = state.conversations.find((c) => c.id === state.selectedId);
       if (!conv) return;
       const next = !conv.ai_enabled;
-      conv.ai_enabled = next;
-      updateThreadHeader(conv);
-      renderConversations();
-      if (state.mode === 'live') {
-        const { error } = await state.sb.rpc('set_conversation_ai_enabled', {
-          p_conversation_id: conv.id,
-          p_enabled: next,
-        });
-        if (error) {
-          conv.ai_enabled = !next;
-          updateThreadHeader(conv);
-          renderConversations();
-          return toast('Không cập nhật được AI: ' + error.message);
+      const button = $('btn-toggle-ai');
+      button.disabled = true;
+      try {
+        if (state.mode === 'live') {
+          const { error } = await state.sb.rpc('set_conversation_ai_enabled', {
+            p_conversation_id: conv.id,
+            p_enabled: next,
+          });
+          if (error) throw error;
         }
+        conv.ai_enabled = next;
+        updateThreadHeader(conv);
+        renderConversations();
+        toast(next ? 'Đã BẬT AI tự động trả lời' : 'Đã TẮT AI cho hội thoại này');
+      } catch (error) {
+        toast('Không cập nhật được AI: ' + (error?.message || error));
+      } finally {
+        button.disabled = false;
       }
-      toast(next ? 'Đã BẬT AI tự động trả lời' : 'Đã TẮT AI cho hội thoại này');
     });
 
     $('composer-form').addEventListener('submit', async (e) => {
