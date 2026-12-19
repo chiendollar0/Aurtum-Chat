@@ -194,7 +194,7 @@ as $$
          and active = true
      );
 $$;
-revoke all on function private.user_in_tenant(uuid) from public;
+revoke all on function private.user_in_tenant(uuid) from anon, public;
 grant execute on function private.user_in_tenant(uuid) to authenticated;
 
 -- Lớp 2: is_tenant_admin
@@ -211,7 +211,7 @@ as $$
          and role in ('owner','admin')
      );
 $$;
-revoke all on function private.is_tenant_admin(uuid) from public;
+revoke all on function private.is_tenant_admin(uuid) from anon, public;
 grant execute on function private.is_tenant_admin(uuid) to authenticated;
 
 -- ─────────────────────────────────────────────
@@ -237,7 +237,7 @@ as $$
   order by m.role = 'owner' desc, t.created_at asc
   limit 1;
 $$;
-revoke all on function public.my_tenant() from public;
+revoke all on function public.my_tenant() from anon, public;
 grant execute on function public.my_tenant() to authenticated;
 
 -- Lớp 6: my_sessions — trả rỗng khi inactive
@@ -255,7 +255,7 @@ as $$
     and m.user_id = auth.uid()
     and m.active = true;
 $$;
-revoke all on function public.my_sessions() from public;
+revoke all on function public.my_sessions() from anon, public;
 grant execute on function public.my_sessions() to authenticated;
 
 -- Lớp 4: revoke_session — raise 42501 khi inactive
@@ -280,7 +280,7 @@ begin
     and private.is_tenant_admin(tenant_id);
 end;
 $$;
-revoke all on function public.revoke_session(uuid) from public;
+revoke all on function public.revoke_session(uuid) from anon, public;
 grant execute on function public.revoke_session(uuid) to authenticated;
 
 -- Lớp 3: create_tenant — raise 42501 khi inactive + advisory lock chống race
@@ -327,7 +327,7 @@ begin
   return new_id;
 end;
 $$;
-revoke all on function public.create_tenant(text) from public;
+revoke all on function public.create_tenant(text) from anon, public;
 grant execute on function public.create_tenant(text) to authenticated;
 
 -- ─────────────────────────────────────────────
