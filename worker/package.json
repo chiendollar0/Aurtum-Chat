@@ -1,0 +1,13 @@
+{
+  "name": "aurtum-zalo-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.45.0",
+    "zca-js": "2.2.0"
+  }
+}

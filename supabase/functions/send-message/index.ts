@@ -66,14 +66,14 @@ Deno.serve(async (req: Request) => {
     if (!cleanConversationId || !cleanPlatform || !cleanRecipient || !cleanText) {
       return json({ error: 'Missing fields' }, 400);
     }
-    if (!['facebook', 'instagram', 'zalo'].includes(cleanPlatform)) {
+    if (!['facebook', 'instagram', 'zalo', 'zalo_personal'].includes(cleanPlatform)) {
       return json({ error: 'Nền tảng gửi tin chưa được hỗ trợ' }, 400);
     }
 
     // Check conversation access via RLS
     const { data: conv, error: convError } = await userClient
       .from('conversations')
-      .select('id, assigned_to, platform, sender_id')
+      .select('id, assigned_to, platform, sender_id, tenant_id, session_id')
       .eq('id', cleanConversationId)
       .maybeSingle();
 
@@ -108,6 +108,40 @@ Deno.serve(async (req: Request) => {
           return json({ error: 'Không thể nhận hội thoại; vui lòng tải lại và thử lại' }, 409);
         }
       }
+    }
+
+    // Zalo personal sessions are handled by the private worker via outbox.
+    if (cleanPlatform === 'zalo_personal') {
+      if (!conv.tenant_id || !conv.session_id) {
+        return json({ error: 'Hội thoại chưa được gắn workspace/session Zalo' }, 409);
+      }
+
+      const { data: session, error: sessionError } = await adminClient
+        .from('sessions')
+        .select('id, tenant_id, status')
+        .eq('id', conv.session_id)
+        .maybeSingle();
+
+      if (sessionError) {
+        return json({ error: 'Không thể xác minh phiên Zalo' }, 500);
+      }
+      if (!session || session.tenant_id !== conv.tenant_id || session.status !== 'active') {
+        return json({ error: 'Phiên Zalo không hoạt động' }, 409);
+      }
+
+      const { error: queueError } = await adminClient.from('outbox').insert({
+        tenant_id: conv.tenant_id,
+        session_id: conv.session_id,
+        platform: 'zalo_personal',
+        recipient_id: cleanRecipient,
+        content: cleanText,
+      });
+      if (queueError) {
+        console.error('Zalo outbox insert failed:', queueError.code || 'database_error');
+        return json({ error: 'Không thể đưa tin nhắn vào hàng chờ Zalo' }, 500);
+      }
+
+      return json({ ok: true, queued: true });
     }
 
     // Send to external platform

@@ -359,6 +359,7 @@
                 <button class="chip" data-platform="facebook">Facebook</button>
                 <button class="chip" data-platform="instagram">Instagram</button>
                 <button class="chip" data-platform="zalo">Zalo OA</button>
+                <button class="chip" data-platform="zalo_personal">Zalo cá nhân</button>
                 <button class="chip" data-platform="tiktok">TikTok</button>
               </div>
             </div>
@@ -419,6 +420,15 @@
               <h3>Zalo Official Account <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
               <p>Cần Zalo OA, webhook và OAuth token hợp lệ. Chỉ xác nhận hoạt động sau khi nhận sự kiện thực tế.</p>
             </div>
+            <div class="card" id="zaloPersonalCard">
+              <h3>Zalo cá nhân <span style="color:var(--cyan);font-size:12px;">QR</span></h3>
+              <p>Đăng nhập QR. Session được mã hoá phía worker; trình duyệt không lưu cookie hoặc token Zalo.</p>
+              <div id="zaloSessions" aria-live="polite"><span style="color:var(--muted);font-size:12px;">Đăng nhập để xem phiên.</span></div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="zaloLoginBtn" type="button">Kết nối Zalo (QR)</button>
+                <button class="btn btn-ghost btn-sm" id="zaloRevokeAll" type="button">Thu hồi tất cả phiên</button>
+              </div>
+            </div>
             <div class="card">
               <h3>TikTok <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
               <p>Chỉ đồng bộ hội thoại khi backend đã có API/webhook TikTok được cấp quyền. Hiện chưa xác nhận tích hợp live.</p>
@@ -427,6 +437,17 @@
         </div>
       </section>
 
+        <div id="qrModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="qrTitle"
+             style="position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;">
+          <div style="max-width:380px;width:100%;border-radius:20px;padding:22px;background:#0E1525;border:1px solid var(--border);text-align:center;">
+            <h3 id="qrTitle" style="margin:0 0 12px;">Quét QR bằng Zalo</h3>
+            <div id="qrArea" style="background:#fff;border-radius:12px;padding:12px;margin-bottom:12px;min-height:300px;display:flex;align-items:center;justify-content:center;">
+              <span style="color:#111;">Đang tạo QR...</span>
+            </div>
+            <div id="qrStatus" style="font-size:13px;color:var(--muted);margin-bottom:12px;">Đang chờ worker...</div>
+            <button class="btn btn-ghost btn-sm" id="qrClose" type="button">Đóng</button>
+          </div>
+        </div>
       <!-- TAB 3: AI AUTO (KHÔNG HIỂN THỊ / NHẬP KEY TRÊN CLIENT) -->
       <section id="tab-ai" class="tab-panel">
         <div class="scroll-tab">
@@ -539,6 +560,7 @@
       if (p === 'facebook') return { cls: 'plat-facebook', ch: 'f', label: 'Facebook Page' };
       if (p === 'instagram') return { cls: 'plat-instagram', ch: 'i', label: 'Instagram DM' };
       if (p === 'zalo') return { cls: 'plat-zalo', ch: 'Z', label: 'Zalo OA' };
+      if (p === 'zalo_personal') return { cls: 'plat-zalo', ch: 'Z', label: 'Zalo cá nhân' };
       if (p === 'tiktok') return { cls: 'plat-tiktok', ch: 'T', label: 'TikTok' };
       return { cls: 'plat-facebook', ch: '?', label: p || 'Khác' };
     };
@@ -782,6 +804,7 @@
         $('set-conn').textContent = 'Đã cấu hình';
       }
       renderConversations();
+      if (mode === 'live') void renderZaloSessions();
     }
 
     // Demo dataset for instant UI preview
@@ -1070,7 +1093,7 @@
 
         input.value = '';
         input.style.height = 'auto';
-        toast('Đã gửi tin nhắn');
+        toast(data?.queued ? 'Đã đưa tin nhắn vào hàng chờ Zalo' : 'Đã gửi tin nhắn');
         if (state.selectedId === conversationId) {
           const { data: messages, error: messagesError } = await state.sb
             .from('messages')
@@ -1101,7 +1124,134 @@
         btn.classList.add('active');
         document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
         $('tab-' + target).classList.add('active');
+        if (target === 'channels' && state.mode === 'live') void renderZaloSessions();
       });
+    });
+
+    let qrPollTimer = null;
+
+    async function renderZaloSessions() {
+      const box = $('zaloSessions');
+      if (!box || !state.sb || state.mode !== 'live') return;
+      box.textContent = 'Đang tải phiên Zalo...';
+      const { data, error } = await state.sb.rpc('my_sessions');
+      if (error) {
+        box.textContent = 'Không tải được danh sách phiên: ' + error.message;
+        return;
+      }
+
+      const sessions = (data || []).filter((s) => s.platform === 'zalo_personal');
+      if (!sessions.length) {
+        box.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 0;">Chưa kết nối Zalo cá nhân.</div>';
+        return;
+      }
+
+      box.innerHTML = sessions.map((s) => {
+        const active = s.status === 'active';
+        const label = active ? 'Đang hoạt động' : (s.status === 'expired' ? 'Hết hạn' : 'Đã thu hồi');
+        const action = active
+          ? '<button class="qr-btn" data-zalo-revoke="' + escapeHtml(s.id) + '" type="button">Thu hồi</button>'
+          : '<button class="qr-btn" data-zalo-delete="' + escapeHtml(s.id) + '" type="button">Xoá</button>';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);">'
+          + '<div style="font-size:22px;">💬</div><div style="flex:1;min-width:0;">'
+          + '<div style="font-size:13px;font-weight:600;">' + escapeHtml(s.account_name || 'Zalo cá nhân') + '</div>'
+          + '<div style="font-size:11px;color:var(--muted);">' + label + ' · ' + escapeHtml(s.cookie_last4 || 'cookie ẩn')
+          + ' · ' + new Date(s.created_at).toLocaleDateString('vi-VN') + '</div></div>' + action + '</div>';
+      }).join('');
+
+      box.querySelectorAll('[data-zalo-revoke]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          if (!confirm('Thu hồi phiên Zalo này?')) return;
+          button.disabled = true;
+          const { error: rpcError } = await state.sb.rpc('revoke_session', {
+            p_session_id: button.dataset.zaloRevoke,
+          });
+          if (rpcError) toast('Không thu hồi được: ' + rpcError.message);
+          else toast('Đã thu hồi phiên Zalo');
+          await renderZaloSessions();
+        });
+      });
+
+      box.querySelectorAll('[data-zalo-delete]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          if (!confirm('Xoá vĩnh viễn phiên này và dữ liệu cookie đã mã hoá?')) return;
+          button.disabled = true;
+          const { error: rpcError } = await state.sb.rpc('delete_session', {
+            p_session_id: button.dataset.zaloDelete,
+          });
+          if (rpcError) toast('Không xoá được: ' + rpcError.message);
+          else toast('Đã xoá phiên Zalo');
+          await renderZaloSessions();
+        });
+      });
+    }
+
+    $('zaloLoginBtn')?.addEventListener('click', async () => {
+      if (state.mode !== 'live' || !state.sb) return toast('Đăng nhập Supabase trước');
+      const modal = $('qrModal');
+      const area = $('qrArea');
+      const status = $('qrStatus');
+      modal.classList.remove('hidden');
+      area.innerHTML = '<span style="color:#111;">Đang tạo QR...</span>';
+      status.textContent = 'Đang gửi yêu cầu tới worker...';
+
+      const { data: requestId, error } = await state.sb.rpc('start_zalo_login');
+      if (error) {
+        status.textContent = 'Không thể tạo yêu cầu: ' + error.message;
+        return;
+      }
+
+      const stopPolling = () => {
+        if (qrPollTimer) clearInterval(qrPollTimer);
+        qrPollTimer = null;
+      };
+
+      const poll = async () => {
+        const { data: rows, error: pollError } = await state.sb.rpc('zalo_login_status', {
+          p_request_id: requestId,
+        });
+        if (pollError) {
+          status.textContent = 'Lỗi kiểm tra trạng thái: ' + pollError.message;
+          stopPolling();
+          return;
+        }
+        const row = rows?.[0];
+        if (!row) return;
+
+        if (row.status === 'awaiting_scan' && row.qr_data) {
+          if (/^data:image\/(png|jpeg);base64,/.test(row.qr_data)) {
+            area.innerHTML = '<img alt="Zalo QR login" style="max-width:100%;height:auto;" src="' + row.qr_data + '">';
+            status.textContent = 'Mở Zalo trên điện thoại và quét mã QR.';
+          } else {
+            status.textContent = 'Worker trả về định dạng QR không hợp lệ.';
+          }
+        } else if (row.status === 'completed') {
+          stopPolling();
+          status.textContent = 'Đã kết nối Zalo thành công.';
+          area.textContent = 'Hoàn tất';
+          await renderZaloSessions();
+          await loadConversations();
+        } else if (row.status === 'failed' || row.status === 'expired') {
+          stopPolling();
+          status.textContent = row.status === 'expired' ? 'QR đã hết hạn. Đóng cửa sổ và tạo yêu cầu mới.' : 'Đăng nhập thất bại: ' + (row.error || 'login_failed');
+        }
+      };
+
+      $('qrClose').onclick = () => {
+        stopPolling();
+        modal.classList.add('hidden');
+      };
+      qrPollTimer = setInterval(() => { void poll(); }, 1500);
+      await poll();
+    });
+
+    $('zaloRevokeAll')?.addEventListener('click', async () => {
+      if (!state.sb || state.mode !== 'live') return toast('Không khả dụng ở chế độ demo');
+      if (!confirm('Thu hồi tất cả session trong các workspace bạn quản trị?')) return;
+      const { data, error } = await state.sb.rpc('revoke_all_sessions');
+      if (error) return toast('Không thu hồi được: ' + error.message);
+      toast('Đã thu hồi ' + (data ?? 0) + ' phiên');
+      await renderZaloSessions();
     });
 
     $('btn-open-tiktok').addEventListener('click', async () => {
