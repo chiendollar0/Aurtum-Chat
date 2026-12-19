@@ -504,6 +504,7 @@
 
   <!-- Build-time config injected by GitHub Actions (ignored in git) -->
   <script src="./config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <script type="module">
     const CONFIG = window.AUTUMN_CONFIG || {};
@@ -824,8 +825,13 @@
       }
 
       try {
-        const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-        state.sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+        const supabaseSdk = window.supabase;
+        if (!supabaseSdk || typeof supabaseSdk.createClient !== 'function') {
+          throw new Error('Không tải được thư viện Supabase. Kiểm tra kết nối Internet hoặc CDN.');
+        }
+        state.sb = supabaseSdk.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: window.localStorage },
+        });
         const { data, error } = await state.sb.auth.getSession();
         if (error) throw error;
         if (data?.session) {
@@ -835,7 +841,7 @@
             await rejectInactiveSession(
               !profile
                 ? 'Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.'
-                : 'Tài khoản đã bị khóa. Liên hệ quản trị viên.'
+                : 'Tài khoản chưa được quản trị viên kích hoạt hoặc đã bị khóa. Liên hệ quản trị viên.'
             );
             return;
           }
@@ -844,8 +850,13 @@
           enterApp('live');
         }
       } catch (e) {
-        console.warn('Khôi phục phiên lỗi:', e);
-        await rejectInactiveSession('Không thể khôi phục phiên đăng nhập. Vui lòng đăng nhập lại.');
+        console.error('Khởi tạo/kết nối Supabase thất bại:', e);
+        if (!state.sb) {
+          $('config-warning').classList.remove('hidden');
+          $('config-warning').textContent = 'Không khởi tạo được kết nối Supabase: ' + (e?.message || e);
+          return;
+        }
+        await rejectInactiveSession('Không thể khôi phục phiên: ' + (e?.message || e));
       }
     }
 
@@ -895,7 +906,8 @@
         }
         state.session = null;
         state.profile = null;
-        toast('Lỗi: ' + (err?.message || err));
+        console.error('Supabase sign-in failed:', err);
+        toast('Đăng nhập thất bại: ' + (err?.message || err));
       } finally {
         btn.disabled = false;
         btn.textContent = 'Đăng nhập';
