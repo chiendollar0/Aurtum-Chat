@@ -23,8 +23,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$REFRESH_TRIGGER_SECRET" ]; then
-            echo "::warning::REFRESH_TRIGGER_SECRET is not configured; skipping Zalo token refresh."
-            exit 0
+            echo "::error::GitHub Actions secret REFRESH_TRIGGER_SECRET is missing."
+            exit 1
           fi
           curl --fail-with-body --silent --show-error \
             --request POST "${SUPABASE_URL%/}/functions/v1/refresh-zalo-token" \
