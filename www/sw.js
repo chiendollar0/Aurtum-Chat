@@ -1,5 +1,5 @@
-const CACHE_NAME = 'autumn-chat-v1.1.0';
-const APP_SHELL = ['./', './index.html', './manifest.json', './logo.png', './favicon-32x32.png', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'autumn-chat-v1.2.1';
+const APP_SHELL = ['./', './index.html', './manifest.json', './logo.png', './favicon-32x32.png', './icon-192.png', './icon-512.png', './config.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -21,15 +21,32 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(event.request).then(
-      (cached) =>
-        cached ||
-        fetch(event.request).then((res) => {
-          const copy = res.clone();
+
+  const isAppShell = url.pathname.endsWith('/') ||
+    /\/(index\.html|config\.js|manifest\.json)$/.test(url.pathname);
+
+  if (isAppShell) {
+    event.respondWith(
+      fetch(event.request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          return res;
-        })
+        }
+        return response;
+      }).catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(event.request).then((cached) =>
+      cached || fetch(event.request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      })
     )
   );
 });
