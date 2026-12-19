@@ -116,7 +116,7 @@
       color: var(--text); cursor: pointer; white-space: nowrap;
     }
     .qr-btn.gold { border-color: rgba(212,175,55,0.6); color: var(--gold-light); background: rgba(212,175,55,0.12); }
-    .login-links { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
+    .login-links { display: flex; justify-content: flex-start; align-items: center; gap: 8px; margin-top: 12px; }
     .powered-footer { margin-top: 18px; text-align: center; font-size: 11px; color: var(--muted); }
     .powered-footer span { color: var(--gold-light); font-weight: 600; }
 
@@ -133,9 +133,6 @@
       display: inline-flex; align-items: center; gap: 6px;
       padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
       background: rgba(16, 185, 129, 0.14); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.3);
-    }
-    .status-pill.demo {
-      background: rgba(245, 158, 11, 0.14); color: #FBBF24; border-color: rgba(245, 158, 11, 0.35);
     }
     .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
@@ -302,8 +299,8 @@
       <h1>Đăng nhập nhân viên</h1>
       <p class="lead">Tài khoản được cấp bởi quản trị viên Pyincc - Autumn Chat.</p>
 
-      <div id="config-warning" class="warn-box hidden">
-        Ứng dụng chưa được cấu hình <code>www/config.js</code> lúc build. Bạn vẫn có thể bấm <b>Xem trước giao diện</b> bên dưới.
+      <div id="config-warning" class="warn-box hidden" role="alert">
+        Không thể kết nối máy chủ. Vui lòng kiểm tra mạng hoặc liên hệ quản trị viên.
       </div>
 
       <div class="field">
@@ -317,16 +314,14 @@
 
       <div style="display:flex; flex-direction:column; gap:9px;">
         <button id="btn-login" class="btn btn-primary" type="button">Đăng nhập</button>
-        <button id="btn-demo" class="btn btn-ghost" type="button">Xem trước giao diện (Dữ liệu mẫu cục bộ)</button>
       </div>
 
       <div class="login-links">
         <button id="btn-forgot" class="qr-btn" type="button">Quên mật khẩu</button>
-        <button id="btn-signup" class="qr-btn" type="button">Tạo tài khoản</button>
       </div>
 
       <div class="powered-footer">
-        <span>Pyincc - Autumn Chat</span> v1.1.0 • bothelper.vn
+        <span>Pyincc - Autumn Chat</span> v1.2.1 • bothelper.vn
       </div>
     </div>
   </section>
@@ -343,7 +338,7 @@
       </div>
       <div id="conn-status" class="status-pill">
         <span class="status-dot"></span>
-        <span id="conn-label">Realtime</span>
+        <span id="conn-label">Đang kết nối...</span>
       </div>
     </header>
 
@@ -369,7 +364,7 @@
             <div id="thread-empty" class="empty-state">
               <div style="font-size:38px;margin-bottom:8px;">💬</div>
               <strong style="color:var(--text);">Chọn một hội thoại</strong>
-              <span style="font-size:12.5px;margin-top:4px;">Admin thấy tất cả; nhân viên thấy hội thoại chưa nhận hoặc đã giao cho mình.</span>
+              <span style="font-size:12.5px;margin-top:4px;">Hội thoại thực tế sẽ xuất hiện khi webhook nhận được tin nhắn từ các kênh đã kết nối.</span>
             </div>
 
             <div id="thread-active" class="hidden" style="display:flex;flex-direction:column;height:100%;">
@@ -476,7 +471,7 @@
             <div class="card">
               <h3>📱 Ứng dụng</h3>
               <p>
-                <b>Pyincc - Autumn Chat</b> v1.1.0<br />
+                <b>Pyincc - Autumn Chat</b> v1.2.1<br />
                 Kết nối máy chủ: <b id="set-conn">Chưa cấu hình</b><br />
                 Liên hệ hỗ trợ: pyincc@bothelper.vn
               </p>
@@ -509,7 +504,7 @@
   <script type="module">
     const CONFIG = window.AUTUMN_CONFIG || {};
     const state = {
-      mode: 'idle', // 'live' | 'demo'
+      mode: 'live'
       sb: null,
       channel: null,
       session: null,
@@ -530,7 +525,7 @@
       toast._t = setTimeout(() => el.classList.remove('show'), 2600);
     };
     const isAdmin = () => state.profile?.role === 'admin';
-    const currentUserId = () => state.session?.user?.id || 'demo_agent_me';
+    const currentUserId = () => state.session?.user?.id || null;
 
     const fmtTime = (iso) => {
       if (!iso) return '';
@@ -555,7 +550,7 @@
         .eq('id', state.session.user.id)
         .maybeSingle();
 
-      if (error) throw error;
+      if (error) throw new Error('Không đọc được hồ sơ nhân viên (profiles): ' + error.message);
       state.profile = data || null;
       return state.profile;
     }
@@ -710,12 +705,6 @@
       // Backend hiện chưa có RPC đánh dấu đã đọc; không UPDATE unread_count từ client.
       renderConversations();
 
-      if (state.mode === 'demo') {
-        state.messages = (demoData.messages[id] || []).slice();
-        renderMessages();
-        return;
-      }
-
       const { data, error } = await state.sb
         .from('messages')
         .select('*')
@@ -773,40 +762,11 @@
       $('set-name').textContent = displayName;
       $('set-role').textContent = role;
 
-      if (mode === 'demo') {
-        pill.classList.add('demo');
-        $('conn-label').textContent = 'Demo cục bộ';
-        $('set-conn').textContent = 'Chế độ xem trước cục bộ';
-      } else {
-        pill.classList.remove('demo');
-        $('conn-label').textContent = 'Đang kết nối...';
-        $('set-conn').textContent = 'Đã cấu hình';
-      }
+      pill.classList.remove('demo');
+      $('conn-label').textContent = 'Đang kết nối...';
+      $('set-conn').textContent = 'Đã cấu hình';
       renderConversations();
     }
-
-    // Demo dataset for instant UI preview
-    const demoData = {
-      conversations: [
-        { id: 'd1', platform: 'facebook', sender_id: 'fb_102938', sender_name: 'Minh Anh', last_message: 'Shop ơi mẫu này còn sẵn không ạ?', ai_enabled: true, unread_count: 1, assigned_to: null, updated_at: new Date(Date.now() - 120000).toISOString() },
-        { id: 'd2', platform: 'zalo', sender_id: 'zl_883920', sender_name: 'Trần Quốc Bảo', last_message: 'Dạ em đã ghi nhận lịch hẹn cho anh rồi ạ.', ai_enabled: true, unread_count: 0, assigned_to: 'demo_agent_me', updated_at: new Date(Date.now() - 900000).toISOString() },
-        { id: 'd3', platform: 'instagram', sender_id: 'ig_442100', sender_name: 'lan.nguyen', last_message: 'Cảm ơn shop nhiều nha!', ai_enabled: false, unread_count: 0, assigned_to: 'demo_agent_other', updated_at: new Date(Date.now() - 3600000).toISOString() },
-      ],
-      messages: {
-        d1: [
-          { id: 'm1', direction: 'inbound', sender_type: 'customer', content: 'Shop ơi mẫu này còn sẵn không ạ?', created_at: new Date(Date.now() - 180000).toISOString() },
-          { id: 'm2', direction: 'outbound', sender_type: 'ai', content: 'Dạ chào anh/chị ạ! Anh/chị cho em xin tên mẫu hoặc màu/size quan tâm để em kiểm tra ngay cho mình nhé.', created_at: new Date(Date.now() - 150000).toISOString() },
-        ],
-        d2: [
-          { id: 'm3', direction: 'inbound', sender_type: 'customer', content: 'Chiều mai 15h bên mình còn trống không?', created_at: new Date(Date.now() - 960000).toISOString() },
-          { id: 'm4', direction: 'outbound', sender_type: 'ai', content: 'Dạ em đã ghi nhận lịch hẹn cho anh rồi ạ.', created_at: new Date(Date.now() - 900000).toISOString() },
-        ],
-        d3: [
-          { id: 'm5', direction: 'outbound', sender_type: 'agent', content: 'Đơn của bạn đã gửi đơn vị vận chuyển rồi nhé!', created_at: new Date(Date.now() - 3700000).toISOString() },
-          { id: 'm6', direction: 'inbound', sender_type: 'customer', content: 'Cảm ơn shop nhiều nha!', created_at: new Date(Date.now() - 3600000).toISOString() },
-        ],
-      },
-    };
 
     async function boot() {
       // Dọn các key cũ từng lưu trên localStorage
@@ -860,13 +820,6 @@
       }
     }
 
-    $('btn-demo').addEventListener('click', () => {
-      state.profile = { id: 'demo_agent_me', display_name: 'Admin Demo', role: 'admin', active: true };
-      state.conversations = demoData.conversations.map((c) => ({ ...c }));
-      enterApp('demo');
-      toast('Đang xem trước giao diện multi-user (vai trò Admin)');
-    });
-
     $('btn-login').addEventListener('click', async () => {
       if (!state.sb) {
         toast('Ứng dụng chưa được cấu hình www/config.js');
@@ -907,7 +860,8 @@
         state.session = null;
         state.profile = null;
         console.error('Supabase sign-in failed:', err);
-        toast('Đăng nhập thất bại: ' + (err?.message || err));
+        const message = err?.message || String(err);
+        toast(message.includes('Invalid login credentials') ? 'Email hoặc mật khẩu không chính xác. Dùng Quên mật khẩu để đặt lại.' : 'Đăng nhập thất bại: ' + message);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Đăng nhập';
@@ -918,21 +872,11 @@
       if (!state.sb) return toast('Chưa cấu hình Supabase');
       const email = $('login-email').value.trim();
       if (!email) return toast('Nhập email trước để đặt lại mật khẩu');
-      const { error } = await state.sb.auth.resetPasswordForEmail(email);
-      toast(error ? 'Lỗi: ' + error.message : 'Đã gửi email đặt lại mật khẩu');
-    });
-
-    $('btn-signup').addEventListener('click', async () => {
-      if (!state.sb) return toast('Chưa cấu hình Supabase');
-      const email = $('login-email').value.trim();
-      const password = $('login-pass').value;
-      if (!email || !password) return toast('Nhập email và mật khẩu để tạo tài khoản');
-      const { error } = await state.sb.auth.signUp({
-        email,
-        password,
-        options: { data: { display_name: email.split('@')[0] } },
-      });
-      toast(error ? 'Lỗi: ' + error.message : 'Đã gửi yêu cầu tạo tài khoản (chờ xác nhận email)');
+      try {
+        const { error } = await state.sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+        if (error) throw error;
+        toast('Đã gửi email đặt lại mật khẩu. Kiểm tra cả thư rác.');
+      } catch (error) { toast('Không gửi được email khôi phục: ' + error.message); }
     });
 
     $('btn-back').addEventListener('click', () => $('inbox-layout').classList.remove('has-selection'));
@@ -966,10 +910,6 @@
             throw new Error('Hội thoại đã được nhận bởi người khác hoặc quyền nhận việc đã thay đổi.');
           }
           updateThreadHeader(refreshed);
-        } else {
-          conv.assigned_to = currentUserId();
-          updateThreadHeader(conv);
-          renderConversations();
         }
         toast('Đã nhận hội thoại');
       } catch (error) {
@@ -994,10 +934,6 @@
           await loadConversations();
           const refreshed = state.conversations.find((item) => item.id === conv.id);
           if (refreshed) updateThreadHeader(refreshed);
-        } else {
-          conv.assigned_to = null;
-          updateThreadHeader(conv);
-          renderConversations();
         }
         toast('Đã trả hội thoại về pool');
       } catch (error) {
@@ -1014,13 +950,11 @@
       const button = $('btn-toggle-ai');
       button.disabled = true;
       try {
-        if (state.mode === 'live') {
-          const { error } = await state.sb.rpc('set_conversation_ai_enabled', {
-            p_conversation_id: conv.id,
-            p_enabled: next,
-          });
-          if (error) throw error;
-        }
+        const { error } = await state.sb.rpc('set_conversation_ai_enabled', {
+          p_conversation_id: conv.id,
+          p_enabled: next,
+        });
+        if (error) throw error;
         conv.ai_enabled = next;
         updateThreadHeader(conv);
         renderConversations();
@@ -1038,20 +972,6 @@
       const text = input.value.trim();
       const conv = state.conversations.find((c) => c.id === state.selectedId);
       if (!text || !conv || input.disabled) return;
-
-      if (state.mode === 'demo') {
-        const msg = { id: 'dm_' + Date.now(), direction: 'outbound', sender_type: 'agent', content: text, created_at: new Date().toISOString() };
-        demoData.messages[conv.id] = demoData.messages[conv.id] || [];
-        demoData.messages[conv.id].push(msg);
-        conv.last_message = text;
-        conv.updated_at = msg.created_at;
-        state.messages.push(msg);
-        input.value = '';
-        renderMessages();
-        renderConversations();
-        toast('Đã gửi (chế độ demo cục bộ)');
-        return;
-      }
 
       input.disabled = true;
       const conversationId = conv.id;
@@ -1135,7 +1055,7 @@
     });
 
     $('btn-change-pass').addEventListener('click', async () => {
-      if (!state.sb || !state.session?.user?.email) return toast('Không khả dụng ở chế độ demo');
+      if (!state.sb || !state.session?.user?.email) return toast('Phiên đăng nhập không hợp lệ');
       const { error } = await state.sb.auth.resetPasswordForEmail(state.session.user.email);
       toast(error ? 'Lỗi: ' + error.message : 'Đã gửi email đổi mật khẩu');
     });
@@ -1148,7 +1068,7 @@
         }
         try { await state.sb.auth.signOut(); } catch {}
       }
-      state.mode = 'idle';
+      state.mode = 'live';
       state.session = null;
       state.profile = null;
       state.conversations = [];
