@@ -879,10 +879,9 @@
       const conv = state.conversations.find((c) => c.id === state.selectedId);
       if (!conv) return;
       if (state.mode === 'live') {
-        const { error } = await state.sb
-          .from('conversations')
-          .update({ assigned_to: state.session.user.id })
-          .eq('id', conv.id);
+        const { error } = await state.sb.rpc('claim_conversation', {
+          p_conversation_id: conv.id,
+        });
         if (error) return toast('Lỗi nhận việc: ' + error.message);
       }
       conv.assigned_to = currentUserId();
@@ -896,10 +895,9 @@
       const conv = state.conversations.find((c) => c.id === state.selectedId);
       if (!conv) return;
       if (state.mode === 'live') {
-        const { error } = await state.sb
-          .from('conversations')
-          .update({ assigned_to: null })
-          .eq('id', conv.id);
+        const { error } = await state.sb.rpc('release_conversation', {
+          p_conversation_id: conv.id,
+        });
         if (error) return toast('Lỗi trả pool: ' + error.message);
       }
       conv.assigned_to = null;
@@ -937,10 +935,9 @@
       // Tự nhận việc nếu chưa ai nhận
       if (conv.assigned_to == null) {
         if (state.mode === 'live') {
-          const { error: assignErr } = await state.sb
-            .from('conversations')
-            .update({ assigned_to: state.session.user.id })
-            .eq('id', conv.id);
+          const { error: assignErr } = await state.sb.rpc('claim_conversation', {
+            p_conversation_id: conv.id,
+          });
           if (assignErr) return toast('Lỗi nhận việc: ' + assignErr.message);
         }
         conv.assigned_to = currentUserId();

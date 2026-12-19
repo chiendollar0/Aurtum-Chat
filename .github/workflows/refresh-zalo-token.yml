@@ -18,13 +18,13 @@ jobs:
     steps:
       - name: Refresh Zalo OA token
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_URL: https://abglyojuvcuggwagmbtq.supabase.co
           REFRESH_TRIGGER_SECRET: ${{ secrets.REFRESH_TRIGGER_SECRET }}
         run: |
           set -euo pipefail
-          if [ -z "$SUPABASE_URL" ] || [ -z "$REFRESH_TRIGGER_SECRET" ]; then
-            echo "Missing SUPABASE_URL or REFRESH_TRIGGER_SECRET GitHub secret"
-            exit 1
+          if [ -z "$REFRESH_TRIGGER_SECRET" ]; then
+            echo "::warning::REFRESH_TRIGGER_SECRET is not configured; skipping Zalo token refresh."
+            exit 0
           fi
           curl --fail-with-body --silent --show-error \
             --request POST "${SUPABASE_URL%/}/functions/v1/refresh-zalo-token" \

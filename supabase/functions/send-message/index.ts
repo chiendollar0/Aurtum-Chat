@@ -101,14 +101,10 @@ Deno.serve(async (req: Request) => {
         return json({ error: 'Hội thoại đã giao cho người khác' }, 403);
       }
       if (!conv.assigned_to) {
-        const { data: assignedConv, error: assignError } = await userClient
-          .from('conversations')
-          .update({ assigned_to: userData.user.id })
-          .eq('id', cleanConversationId)
-          .is('assigned_to', null)
-          .select('id')
-          .maybeSingle();
-        if (assignError || !assignedConv) {
+        const { error: assignError } = await userClient.rpc('claim_conversation', {
+          p_conversation_id: cleanConversationId,
+        });
+        if (assignError) {
           return json({ error: 'Không thể nhận hội thoại; vui lòng tải lại và thử lại' }, 409);
         }
       }
