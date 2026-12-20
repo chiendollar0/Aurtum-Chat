@@ -44,7 +44,7 @@ jobs:
           };
           writeFileSync(
             'www/config.js',
-            'window.AUTUMN_CONFIG = Object.freeze(' + JSON.stringify(config) + ');\\n',
+            'window.AUTUMN_CONFIG = Object.freeze(' + JSON.stringify(config) + ');' + String.fromCharCode(10),
             { mode: 0o644 }
           );
           NODE
