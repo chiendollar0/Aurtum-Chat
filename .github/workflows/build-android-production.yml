@@ -32,24 +32,21 @@ jobs:
 
       - name: Inject Supabase public configuration
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
-          : "${SUPABASE_URL:?Missing SUPABASE_URL secret}"
           : "${SUPABASE_ANON_KEY:?Missing SUPABASE_ANON_KEY secret}"
           node --input-type=module <<'NODE'
           import { writeFileSync } from 'node:fs';
           const config = {
-            SUPABASE_URL: process.env.SUPABASE_URL,
+            SUPABASE_URL: 'https://abglyojuvcuggwagmbtq.supabase.co',
             SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY
           };
-          const quote = value => JSON.stringify(value);
           writeFileSync('www/config.js',
-            'window.AUTUMN_CONFIG = Object.freeze({\n' +
-            '  SUPABASE_URL: ' + quote(config.SUPABASE_URL) + ',\n' +
-            '  SUPABASE_ANON_KEY: ' + quote(config.SUPABASE_ANON_KEY) + '\n' +
-            '});\n',
+            'window.AUTUMN_CONFIG = Object.freeze({\\n' +
+            '  SUPABASE_URL: ' + JSON.stringify(config.SUPABASE_URL) + ',\\n' +
+            '  SUPABASE_ANON_KEY: ' + JSON.stringify(config.SUPABASE_ANON_KEY) + '\\n' +
+            '});\\n',
             { mode: 0o644 }
           );
           NODE
@@ -86,7 +83,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/release.keystore
           test -s android/release.keystore
           cat > android/keystore.properties <<EOF
-          storeFile=../release.keystore
+          storeFile=release.keystore
           storePassword=$KEYSTORE_PASSWORD
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASSWORD
@@ -94,45 +91,52 @@ jobs:
           python3 <<'PY'
           from pathlib import Path
           import re
-          p = Path("android/app/build.gradle")
-          s = p.read_text(encoding="utf-8")
-          if "keystorePropertiesFile" not in s:
-              header = '''def keystoreProperties = new Properties()
+
+          path = Path("android/app/build.gradle")
+          source = path.read_text(encoding="utf-8")
+
+          if "keystorePropertiesFile" not in source:
+              source = '''def keystoreProperties = new Properties()
           def keystorePropertiesFile = rootProject.file("keystore.properties")
           if (keystorePropertiesFile.exists()) {
               keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
           }
 
-          '''
-              s = header + s
-          if "signingConfigs" not in s:
-              s, count = re.subn(
-                  r'android\\s*\\{',
-                  '''android {
+          ''' + source
+
+          if "signingConfigs" not in source:
+              source, count = re.subn(
+                  r'android\s*\{',
+                  """android {
               signingConfigs {
                   release {
-                      storeFile file(keystoreProperties['storeFile'])
+                      storeFile rootProject.file(keystoreProperties['storeFile'])
                       storePassword keystoreProperties['storePassword']
                       keyAlias keystoreProperties['keyAlias']
                       keyPassword keystoreProperties['keyPassword']
                   }
               }
-          ''',
-                  s, count=1
+          """,
+                  source,
+                  count=1
               )
               if count != 1:
-                  raise SystemExit("Cannot locate android { block in generated build.gradle")
-          if re.search(r'buildTypes\\s*\\{', s):
-              s, count = re.subn(
-                  r'(release\\s*\\{)',
-                  r'\\1\\n            signingConfig signingConfigs.release',
-                  s, count=1
-              )
-              if count != 1:
-                  raise SystemExit("Cannot locate release buildType block")
-          else:
-              raise SystemExit("Cannot locate buildTypes block in generated build.gradle")
-          p.write_text(s, encoding="utf-8")
+                  raise SystemExit("Could not insert release signing configuration")
+
+          build_types = re.search(r'buildTypes\s*\{', source)
+          if not build_types:
+              raise SystemExit("Could not locate buildTypes block")
+
+          release_block = re.search(r'release\s*\{', source[build_types.end():])
+          if not release_block:
+              raise SystemExit("Could not locate release buildType")
+
+          absolute_release_start = build_types.end() + release_block.start()
+          after_release_open = build_types.end() + release_block.end()
+          if "signingConfig signingConfigs.release" not in source[after_release_open:after_release_open + 300]:
+              source = source[:after_release_open] + "\n            signingConfig signingConfigs.release" + source[after_release_open:]
+
+          path.write_text(source, encoding="utf-8")
           PY
 
       - name: Build signed release APK
@@ -152,7 +156,6 @@ jobs:
           fi
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          echo "APK signature verified."
 
       - name: Package APK and checksum
         id: package
