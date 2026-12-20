@@ -42,11 +42,9 @@ jobs:
             SUPABASE_URL: 'https://abglyojuvcuggwagmbtq.supabase.co',
             SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY
           };
-          writeFileSync('www/config.js',
-            'window.AUTUMN_CONFIG = Object.freeze({\\n' +
-            '  SUPABASE_URL: ' + JSON.stringify(config.SUPABASE_URL) + ',\\n' +
-            '  SUPABASE_ANON_KEY: ' + JSON.stringify(config.SUPABASE_ANON_KEY) + '\\n' +
-            '});\\n',
+          writeFileSync(
+            'www/config.js',
+            'window.AUTUMN_CONFIG = Object.freeze(' + JSON.stringify(config) + ');\\n',
             { mode: 0o644 }
           );
           NODE
