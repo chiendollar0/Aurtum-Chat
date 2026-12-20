@@ -929,7 +929,9 @@
       if (!state.sb) return toast('Chưa cấu hình Supabase');
       const email = $('login-email').value.trim();
       if (!email) return toast('Nhập email trước để đặt lại mật khẩu');
-      const { error } = await state.sb.auth.resetPasswordForEmail(email);
+      const { error } = await state.sb.auth.resetPasswordForEmail(email, {
+        redirectTo: 'https://pyincc-autunm.bothelper.vn/'
+      });
       toast(error ? 'Lỗi: ' + error.message : 'Đã gửi email đặt lại mật khẩu');
     });
 
@@ -941,7 +943,10 @@
       const { error } = await state.sb.auth.signUp({
         email,
         password,
-        options: { data: { display_name: email.split('@')[0] } },
+        options: {
+          data: { display_name: email.split('@')[0] },
+          emailRedirectTo: 'https://pyincc-autunm.bothelper.vn/'
+        },
       });
       toast(error ? 'Lỗi: ' + error.message : 'Đã gửi yêu cầu tạo tài khoản (chờ xác nhận email)');
     });
