@@ -1,4 +1,4 @@
-name: Build Android Production APK
+name: Build Android Test APK
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-production-${{ github.ref }}
+  group: android-test-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -68,87 +68,16 @@ jobs:
           npx cap sync android
           chmod +x android/gradlew
 
-      - name: Configure release signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          : "${KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64}"
-          : "${KEYSTORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
-          : "${KEY_ALIAS:?Missing ANDROID_KEY_ALIAS}"
-          : "${KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD}"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/release.keystore
-          test -s android/release.keystore
-          cat > android/keystore.properties <<EOF
-          storeFile=release.keystore
-          storePassword=$KEYSTORE_PASSWORD
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
-          EOF
-          python3 <<'PY'
-          from pathlib import Path
-          import re
-
-          path = Path("android/app/build.gradle")
-          source = path.read_text(encoding="utf-8")
-
-          if "keystorePropertiesFile" not in source:
-              source = '''def keystoreProperties = new Properties()
-          def keystorePropertiesFile = rootProject.file("keystore.properties")
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-          }
-
-          ''' + source
-
-          if "signingConfigs" not in source:
-              source, count = re.subn(
-                  r'android\s*\{',
-                  """android {
-              signingConfigs {
-                  release {
-                      storeFile rootProject.file(keystoreProperties['storeFile'])
-                      storePassword keystoreProperties['storePassword']
-                      keyAlias keystoreProperties['keyAlias']
-                      keyPassword keystoreProperties['keyPassword']
-                  }
-              }
-          """,
-                  source,
-                  count=1
-              )
-              if count != 1:
-                  raise SystemExit("Could not insert release signing configuration")
-
-          build_types = re.search(r'buildTypes\s*\{', source)
-          if not build_types:
-              raise SystemExit("Could not locate buildTypes block")
-
-          release_block = re.search(r'release\s*\{', source[build_types.end():])
-          if not release_block:
-              raise SystemExit("Could not locate release buildType")
-
-          absolute_release_start = build_types.end() + release_block.start()
-          after_release_open = build_types.end() + release_block.end()
-          if "signingConfig signingConfigs.release" not in source[after_release_open:after_release_open + 300]:
-              source = source[:after_release_open] + "\n            signingConfig signingConfigs.release" + source[after_release_open:]
-
-          path.write_text(source, encoding="utf-8")
-          PY
-
-      - name: Build signed release APK
+      - name: Build installable debug APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK and signature
         env:
           BUILD_TOOLS_VERSION: '35.0.0'
         run: |
           set -euo pipefail
-          APK="android/app/build/outputs/apk/release/app-release.apk"
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner"
           if [ ! -x "$APKSIGNER" ]; then
@@ -162,9 +91,9 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF#refs/tags/}"
-          if [ "$TAG" = "$GITHUB_REF" ]; then TAG="v1.2.${GITHUB_RUN_NUMBER}"; fi
-          APK="autunm-chat-$TAG.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          if [ "$TAG" = "$GITHUB_REF" ]; then TAG="test-${GITHUB_RUN_NUMBER}"; fi
+          APK="autunm-chat-$TAG-debug.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK"
           sha256sum "$APK" > "$APK.sha256"
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -172,7 +101,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: autunm-chat-apk-${{ steps.package.outputs.tag }}
+          name: autunm-chat-test-apk-${{ steps.package.outputs.tag }}
           path: |
             ${{ steps.package.outputs.apk }}
             ${{ steps.package.outputs.apk }}.sha256
@@ -182,7 +111,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: Pyincc - Autunm Chat ${{ steps.package.outputs.tag }}
+          name: Pyincc - Autunm Chat ${{ steps.package.outputs.tag }} (debug)
           generate_release_notes: true
           files: |
             ${{ steps.package.outputs.apk }}
