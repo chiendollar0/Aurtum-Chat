@@ -100,6 +100,7 @@ jobs:
           "$TOOLS/apksigner" verify --print-certs "$APK"
           "$TOOLS/aapt2" dump badging "$APK" | grep -E "^(package|minSdk|sdkVersion|targetSdk|application-label:)"
       - name: Chạy thử trên máy ảo Android
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -164,6 +165,7 @@ jobs:
           mkdir -p dist
           ditto -c -k --keepParent build/ios/Build/Products/Debug-iphonesimulator/App.app dist/autunm-chat-ios-simulator.zip
       - name: Chạy thử trên máy ảo iPhone
+        timeout-minutes: 15
         run: bash scripts/smoke-ios.sh build/ios/Build/Products/Debug-iphonesimulator/App.app
       - name: Biên dịch cho iPhone thật (chưa ký)
         run: |
