@@ -2,6 +2,24 @@
 
 Tất cả thay đổi quan trọng của dự án được ghi lại theo chuẩn [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-21
+
+### Thêm mới
+- Ứng dụng iOS và quy trình build, chạy thử trên máy ảo cho cả Android và iOS.
+- Đổi và khôi phục mật khẩu, xoá tài khoản, đánh dấu đã đọc ngay trong ứng dụng.
+- Bộ kiểm thử cho giao diện, Edge Functions, Zalo worker và phân quyền database.
+
+### Sửa lỗi
+- Chủ workspace nhận, trả hội thoại và bật tắt AI được mà không cần quyền admin toàn hệ thống.
+- Tin có ảnh, tệp hoặc nút bấm không còn bị bỏ qua; sự kiện đã xem, đã gửi không còn gây lỗi webhook.
+- Lỗi Zalo trả về với HTTP 200 được nhận diện là gửi thất bại.
+- Zalo cá nhân: giữ phiên khi mất mạng tạm thời, cập nhật trạng thái tin đã gửi.
+- Hội thoại sắp theo tin mới nhất, không trùng tin, tự đồng bộ lại khi có mạng.
+
+### Thay đổi
+- Capacitor 8 (Android SDK 36, iOS 15 trở lên), Graph API v25.0, Gemini `gemini-3.5-flash-lite`.
+- Thư viện Supabase đóng gói sẵn trong ứng dụng, không tải từ CDN khi mở.
+
 ## [1.2.0] — 2026-12-18
 
 ### Thêm mới

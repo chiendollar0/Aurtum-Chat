@@ -2,11 +2,11 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#070B14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Pyincc - Autumn Chat</title>
+  <title>Pyincc - Autunm Chat</title>
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
@@ -30,7 +30,9 @@
       --ig: #E1306C;
       --zalo: #0068FF;
       --radius: 16px;
-      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      /* Capacitor đặt biến --safe-area-inset-* trên Android có WebView cũ; iOS/PWA dùng env(). */
+      --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+      --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -48,6 +50,9 @@
 
     .hidden { display: none !important; }
     button, input, textarea { font: inherit; color: inherit; }
+    /* iOS tự phóng to trang khi ô nhập có cỡ chữ dưới 16px */
+    @media (pointer: coarse) { input, textarea { font-size: 16px; } }
+    :focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
 
     .brand { display: flex; align-items: center; gap: 10px; }
     .brand-logo {
@@ -62,8 +67,11 @@
     /* Login */
     #login-view {
       height: 100%; display: flex; flex-direction: column;
-      justify-content: center; align-items: center; padding: 20px; overflow-y: auto;
+      align-items: center; overflow-y: auto;
+      padding: calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom));
     }
+    /* margin auto thay cho justify-content để không cắt mất phần trên khi màn hình thấp */
+    .login-card { margin: auto 0; }
     .login-card {
       width: 100%; max-width: 400px;
       background: rgba(14, 21, 37, 0.92);
@@ -123,7 +131,7 @@
     /* App Shell */
     #app-view { height: 100%; display: flex; flex-direction: column; }
     .topbar {
-      height: 58px; flex-shrink: 0; padding: 0 14px;
+      height: calc(58px + var(--safe-top)); flex-shrink: 0; padding: var(--safe-top) 14px 0;
       display: flex; align-items: center; justify-content: space-between;
       background: rgba(14, 21, 37, 0.9);
       backdrop-filter: blur(14px);
@@ -222,8 +230,9 @@
     .messages-scroll { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .bubble {
       max-width: 82%; padding: 10px 13px; border-radius: 16px;
-      word-break: break-word; white-space: pre-wrap;
+      word-break: break-word;
     }
+    .bubble-text { white-space: pre-wrap; }
     .bubble.in {
       align-self: flex-start; background: var(--surface-2);
       border: 1px solid var(--border); border-bottom-left-radius: 5px;
@@ -275,6 +284,21 @@
     .nav-btn.active { color: var(--gold-light); }
     .nav-ico { font-size: 18px; line-height: 1; }
 
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 80;
+      display: flex; align-items: center; justify-content: center;
+      padding: calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom));
+    }
+    .modal-card {
+      max-width: 380px; width: 100%; max-height: 100%; overflow-y: auto; border-radius: 20px;
+      padding: 22px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .modal-card h3 { margin: 0 0 12px; }
+    .modal-card p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+    .bubble.failed { border-color: rgba(244,63,94,.6); }
+    .bubble.failed .bubble-meta { color: #FDA4AF; }
+    .link { color: var(--gold-light); }
+
     #toast {
       position: fixed; left: 50%; bottom: calc(74px + var(--safe-bottom));
       transform: translateX(-50%) translateY(16px); opacity: 0; pointer-events: none;
@@ -297,13 +321,13 @@
   <section id="login-view">
     <div class="login-card">
       <div class="login-logo-wrap">
-        <img src="./logo.png" alt="Autumn Chat" />
+        <img src="./logo.png" alt="Autunm Chat" />
       </div>
       <h1>Đăng nhập nhân viên</h1>
-      <p class="lead">Tài khoản được cấp bởi quản trị viên Pyincc - Autumn Chat.</p>
+      <p class="lead">Tài khoản được cấp bởi quản trị viên Pyincc - Autunm Chat.</p>
 
       <div id="config-warning" class="warn-box hidden">
-        Ứng dụng chưa được cấu hình <code>www/config.js</code> lúc build. Bạn vẫn có thể bấm <b>Xem trước giao diện</b> bên dưới.
+        Ứng dụng chưa được cấu hình <code>www/config.js</code> lúc build. Bạn vẫn có thể bấm <b>Xem thử với dữ liệu mẫu</b> bên dưới.
       </div>
 
       <div class="field">
@@ -317,7 +341,7 @@
 
       <div style="display:flex; flex-direction:column; gap:9px;">
         <button id="btn-login" class="btn btn-primary" type="button">Đăng nhập</button>
-        <button id="btn-demo" class="btn btn-ghost" type="button">Xem trước giao diện (Dữ liệu mẫu cục bộ)</button>
+        <button id="btn-demo" class="btn btn-ghost" type="button">Xem thử với dữ liệu mẫu</button>
       </div>
 
       <div class="login-links">
@@ -326,7 +350,7 @@
       </div>
 
       <div class="powered-footer">
-        <span>Pyincc - Autumn Chat</span> v1.1.0 • bothelper.vn
+        <span>Pyincc - Autunm Chat</span> <span data-version></span> • bothelper.vn
       </div>
     </div>
   </section>
@@ -335,9 +359,9 @@
   <section id="app-view" class="hidden">
     <header class="topbar">
       <div class="brand">
-        <img src="./icon-192.png" alt="Autumn Chat" class="brand-logo" style="width:32px;height:32px;padding:2px;" />
+        <img src="./icon-192.png" alt="Autunm Chat" class="brand-logo" style="width:32px;height:32px;padding:2px;" />
         <div>
-          <div class="brand-title" style="font-size:14.5px;">Autumn Chat</div>
+          <div class="brand-title" style="font-size:14.5px;">Pyincc - Autunm Chat</div>
           <div id="topbar-user" class="brand-sub" style="font-size:10px;">Powered by Pyincc</div>
         </div>
       </div>
@@ -359,6 +383,7 @@
                 <button class="chip" data-platform="facebook">Facebook</button>
                 <button class="chip" data-platform="instagram">Instagram</button>
                 <button class="chip" data-platform="zalo">Zalo OA</button>
+                <button class="chip" data-platform="zalo_personal">Zalo cá nhân</button>
                 <button class="chip" data-platform="tiktok">TikTok</button>
               </div>
             </div>
@@ -419,6 +444,15 @@
               <h3>Zalo Official Account <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
               <p>Cần Zalo OA, webhook và OAuth token hợp lệ. Chỉ xác nhận hoạt động sau khi nhận sự kiện thực tế.</p>
             </div>
+            <div class="card" id="zaloPersonalCard">
+              <h3>Zalo cá nhân <span style="color:var(--cyan);font-size:12px;">QR</span></h3>
+              <p>Đăng nhập QR. Session được mã hoá phía worker; trình duyệt không lưu cookie hoặc token Zalo.</p>
+              <div id="zaloSessions" aria-live="polite"><span style="color:var(--muted);font-size:12px;">Đăng nhập để xem phiên.</span></div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="zaloLoginBtn" type="button">Kết nối Zalo (QR)</button>
+                <button class="btn btn-ghost btn-sm" id="zaloRevokeAll" type="button">Thu hồi tất cả phiên</button>
+              </div>
+            </div>
             <div class="card">
               <h3>TikTok <span style="color:var(--amber);font-size:12px;">Chưa xác minh</span></h3>
               <p>Chỉ đồng bộ hội thoại khi backend đã có API/webhook TikTok được cấp quyền. Hiện chưa xác nhận tích hợp live.</p>
@@ -449,7 +483,7 @@
           <div class="grid-cards">
             <div class="card">
               <h3>🎬 TikTok giải trí</h3>
-              <p>Mở TikTok trong cửa sổ trình duyệt tích hợp của Autumn Chat. Đăng nhập và sử dụng theo điều khoản của TikTok.</p>
+              <p>Mở TikTok trong cửa sổ trình duyệt tích hợp của Autunm Chat. Đăng nhập và sử dụng theo điều khoản của TikTok.</p>
               <button id="btn-open-tiktok" class="btn btn-primary btn-sm" type="button">Mở TikTok</button>
             </div>
             <div class="card">
@@ -471,15 +505,24 @@
                 Tên hiển thị: <b id="set-name">—</b><br />
                 Vai trò: <b id="set-role">agent</b>
               </p>
-              <button id="btn-change-pass" class="btn btn-ghost btn-sm" type="button">Gửi email đổi mật khẩu</button>
+              <button id="btn-change-pass" class="btn btn-ghost btn-sm" type="button">Đổi mật khẩu</button>
             </div>
             <div class="card">
               <h3>📱 Ứng dụng</h3>
               <p>
-                <b>Pyincc - Autumn Chat</b> v1.1.0<br />
+                <b>Pyincc - Autunm Chat</b> <span data-version></span><br />
                 Kết nối máy chủ: <b id="set-conn">Chưa cấu hình</b><br />
                 Liên hệ hỗ trợ: pyincc@bothelper.vn
               </p>
+            </div>
+            <div class="card">
+              <h3>🛡️ Quyền riêng tư</h3>
+              <p>
+                <a class="link" data-external href="https://pyincc-autunm.bothelper.vn/privacy.html">Chính sách quyền riêng tư</a> •
+                <a class="link" data-external href="https://pyincc-autunm.bothelper.vn/terms.html">Điều khoản</a>
+              </p>
+              <p>Xoá tài khoản sẽ xoá hồ sơ đăng nhập, cùng workspace và hội thoại nếu workspace chỉ có mình bạn. Thao tác này không thể hoàn tác.</p>
+              <button id="btn-delete-account" class="btn btn-danger btn-sm" type="button">Xoá tài khoản</button>
             </div>
             <div class="card">
               <h3>⚠️ Đăng xuất</h3>
@@ -500,19 +543,54 @@
     </nav>
   </section>
 
+  <div id="qrModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+    <div class="modal-card" style="text-align:center;">
+      <h3 id="qrTitle">Quét QR bằng Zalo</h3>
+      <div id="qrArea" style="background:#fff;color:#111;border-radius:12px;padding:12px;margin-bottom:12px;min-height:300px;display:flex;align-items:center;justify-content:center;">Đang tạo QR...</div>
+      <div id="qrStatus" aria-live="polite" style="font-size:13px;color:var(--muted);margin-bottom:12px;"></div>
+      <button class="btn btn-ghost btn-sm" id="qrClose" type="button">Đóng</button>
+    </div>
+  </div>
+
+  <div id="passModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="passTitle">
+    <form id="pass-form" class="modal-card">
+      <h3 id="passTitle">Đặt mật khẩu mới</h3>
+      <p id="pass-hint"></p>
+      <div id="pass-code-field" class="field">
+        <label for="pass-code">Mã trong email (hoặc dán liên kết đặt lại mật khẩu)</label>
+        <input id="pass-code" class="input" type="text" autocomplete="one-time-code" autocapitalize="off" />
+      </div>
+      <div class="field">
+        <label for="pass-new">Mật khẩu mới (ít nhất 8 ký tự)</label>
+        <input id="pass-new" class="input" type="password" minlength="8" autocomplete="new-password" required />
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="pass-submit" class="btn btn-primary btn-sm" type="submit">Lưu mật khẩu</button>
+        <button id="pass-cancel" class="btn btn-ghost btn-sm" type="button">Huỷ</button>
+      </div>
+    </form>
+  </div>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Build-time config injected by GitHub Actions (ignored in git) -->
   <script src="./config.js"></script>
+  <script src="./version.js"></script>
 
   <script type="module">
+    import { App, Browser, Capacitor, createClient } from './vendor.js';
+
     const CONFIG = window.AUTUMN_CONFIG || {};
+    const MESSAGE_LIMIT = 100;
+    document.querySelectorAll('[data-version]').forEach((el) => {
+      el.textContent = window.AUTUMN_VERSION ? 'v' + window.AUTUMN_VERSION : '';
+    });
     const state = {
       mode: 'idle', // 'live' | 'demo'
       sb: null,
       channel: null,
       session: null,
       profile: null,
+      tenant: null,
       platformFilter: 'all',
       search: '',
       conversations: [],
@@ -529,16 +607,64 @@
       toast._t = setTimeout(() => el.classList.remove('show'), 2600);
     };
     const isAdmin = () => state.profile?.role === 'admin';
+    // Khớp với private.can_manage_conversation: hội thoại của workspace do quản trị viên workspace quản lý.
+    const canManage = (conv) =>
+      conv.tenant_id
+        ? conv.tenant_id === state.tenant?.id && ['owner', 'admin'].includes(state.tenant.role)
+        : isAdmin();
+    const activityTime = (c) => c.last_message_at || c.updated_at;
+
+    // Đổi lỗi kỹ thuật thường gặp thành câu người dùng hiểu được.
+    const ERROR_TEXT = {
+      invalid_credentials: 'Email hoặc mật khẩu không đúng.',
+      email_not_confirmed: 'Email chưa được xác nhận. Hãy mở email xác nhận rồi đăng nhập lại.',
+      user_already_exists: 'Email này đã có tài khoản.',
+      weak_password: 'Mật khẩu quá yếu. Hãy dùng ít nhất 8 ký tự gồm chữ và số.',
+      same_password: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+      otp_expired: 'Mã không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.',
+      over_email_send_rate_limit: 'Bạn đã yêu cầu quá nhiều email. Vui lòng thử lại sau.',
+      over_request_rate_limit: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.',
+      signup_disabled: 'Đăng ký đang tắt. Liên hệ quản trị viên để được cấp tài khoản.',
+      reauthentication_needed: 'Hãy đăng xuất, đăng nhập lại rồi đổi mật khẩu.',
+      account_inactive: 'Tài khoản chưa được kích hoạt hoặc đã bị khoá.',
+      conversation_unavailable: 'Hội thoại đã có người nhận hoặc bạn không có quyền.',
+      admin_required: 'Chỉ quản trị viên được thực hiện thao tác này.',
+      no_tenant: 'Tài khoản của bạn chưa có quyền quản trị workspace nào.',
+      owns_workspace: 'Bạn đang là chủ workspace có thành viên khác. Hãy liên hệ hỗ trợ để chuyển quyền trước khi xoá.',
+      last_admin: 'Bạn là quản trị viên duy nhất. Hãy cấp quyền cho người khác trước khi xoá tài khoản.',
+    };
+    function errorText(error) {
+      const known = ERROR_TEXT[error?.code] || ERROR_TEXT[error?.message];
+      if (known) return known;
+      const message = String(error?.message || error || 'Lỗi không xác định');
+      return /failed to fetch|networkerror|load failed|failed to send a request/i.test(message)
+        ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'
+        : message;
+    }
+    // functions.invoke chỉ báo "non-2xx status code"; nội dung thật nằm trong error.context.
+    async function invokeFunction(name, body) {
+      const { data, error } = await state.sb.functions.invoke(name, { body });
+      if (error) {
+        const detail = await error.context?.json?.().catch(() => null);
+        throw new Error(detail?.error || errorText(error));
+      }
+      if (data?.error) throw new Error(ERROR_TEXT[data.error] || data.error);
+      return data;
+    }
     const currentUserId = () => state.session?.user?.id || 'demo_agent_me';
 
     const fmtTime = (iso) => {
       if (!iso) return '';
-      return new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      const date = new Date(iso);
+      return date.toDateString() === new Date().toDateString()
+        ? date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+        : date.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     };
     const platBadge = (p) => {
       if (p === 'facebook') return { cls: 'plat-facebook', ch: 'f', label: 'Facebook Page' };
       if (p === 'instagram') return { cls: 'plat-instagram', ch: 'i', label: 'Instagram DM' };
       if (p === 'zalo') return { cls: 'plat-zalo', ch: 'Z', label: 'Zalo OA' };
+      if (p === 'zalo_personal') return { cls: 'plat-zalo', ch: 'Z', label: 'Zalo cá nhân' };
       if (p === 'tiktok') return { cls: 'plat-tiktok', ch: 'T', label: 'TikTok' };
       return { cls: 'plat-facebook', ch: '?', label: p || 'Khác' };
     };
@@ -556,6 +682,12 @@
 
       if (error) throw error;
       state.profile = data || null;
+      state.tenant = null;
+      if (state.profile?.active) {
+        const { data: tenants, error: tenantError } = await state.sb.rpc('my_tenant');
+        if (tenantError) console.warn('Không tải được workspace:', tenantError.message);
+        state.tenant = tenants?.[0] || null;
+      }
       return state.profile;
     }
 
@@ -569,15 +701,33 @@
         try { await state.sb.removeChannel(state.channel); } catch {}
         state.channel = null;
       }
+      showLogin();
+      toast(reason || 'Tài khoản không khả dụng');
+    }
+
+    // Xoá toàn bộ dữ liệu của người dùng trước khỏi bộ nhớ và màn hình.
+    function showLogin() {
+      stopQrPolling();
+      state.mode = 'idle';
       state.session = null;
       state.profile = null;
+      state.tenant = null;
       state.conversations = [];
       state.messages = [];
-      state.selectedId = null;
+      closeThread();
+      renderConversations();
+      $('composer-input').value = '';
+      document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden'));
       $('app-view').classList.add('hidden');
       $('login-view').classList.remove('hidden');
       $('login-pass').value = '';
-      toast(reason || 'Tài khoản không khả dụng');
+    }
+
+    function closeThread() {
+      state.selectedId = null;
+      $('inbox-layout').classList.remove('has-selection');
+      $('thread-active').classList.add('hidden');
+      $('thread-empty').classList.remove('hidden');
     }
 
     function renderConversations() {
@@ -597,6 +747,7 @@
         return;
       }
 
+      filtered.sort((a, b) => new Date(activityTime(b)) - new Date(activityTime(a)));
       list.innerHTML = filtered
         .map((c) => {
           const p = platBadge(c.platform);
@@ -607,11 +758,11 @@
             assignTag = '<span class="tag unassigned">Chưa nhận</span>';
           } else if (c.assigned_to === currentUserId()) {
             assignTag = '<span class="tag mine">Của tôi</span>';
-          } else if (isAdmin()) {
+          } else {
             assignTag = '<span class="tag">Đã giao</span>';
           }
           return `
-            <div class="conv-item ${selected}" data-id="${escapeHtml(c.id)}">
+            <div class="conv-item ${selected}" role="button" tabindex="0" data-id="${escapeHtml(c.id)}">
               <div class="avatar">${escapeHtml(initials)}<span class="plat-dot ${p.cls}">${p.ch}</span></div>
               <div class="conv-meta">
                 <div class="conv-name">${escapeHtml(c.sender_name || c.sender_id)}</div>
@@ -622,7 +773,7 @@
                 </div>
               </div>
               <div class="conv-right">
-                <span class="conv-time">${fmtTime(c.updated_at)}</span>
+                <span class="conv-time">${fmtTime(activityTime(c))}</span>
                 ${c.unread_count > 0 ? `<span class="badge-unread">${c.unread_count}</span>` : ''}
               </div>
             </div>
@@ -632,6 +783,9 @@
 
       list.querySelectorAll('.conv-item').forEach((el) => {
         el.addEventListener('click', () => selectConversation(el.dataset.id));
+        el.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') selectConversation(el.dataset.id);
+        });
       });
     }
 
@@ -644,11 +798,12 @@
       box.innerHTML = state.messages
         .map((m) => {
           const isOut = m.direction === 'outbound';
+          const status = { queued: ' • Đang chờ gửi', failed: ' • Gửi thất bại' }[m.delivery_status] || '';
           const tag = isOut ? (m.sender_type === 'ai' ? '✨ AI trả lời' : 'Nhân viên') : 'Khách';
           return `
-            <div class="bubble ${isOut ? 'out' : 'in'}">
-              <div>${escapeHtml(m.content)}</div>
-              <div class="bubble-meta">${tag} • ${fmtTime(m.created_at)}</div>
+            <div class="bubble ${isOut ? 'out' : 'in'} ${m.delivery_status === 'failed' ? 'failed' : ''}">
+              <div class="bubble-text">${escapeHtml(m.content)}</div>
+              <div class="bubble-meta">${tag} • ${fmtTime(m.created_at)}${status}</div>
             </div>
           `;
         })
@@ -671,12 +826,14 @@
         claimBtn.classList.remove('hidden');
       } else if (conv.assigned_to === currentUserId()) {
         assignedLbl.classList.remove('hidden');
-        if (isAdmin()) releaseBtn.classList.remove('hidden');
-      } else if (isAdmin()) {
+        if (canManage(conv)) releaseBtn.classList.remove('hidden');
+      } else if (canManage(conv)) {
         releaseBtn.classList.remove('hidden');
       }
 
       const aiBtn = $('btn-toggle-ai');
+      // AI trả lời tự động chỉ chạy qua webhook chính thức, không chạy cho Zalo cá nhân.
+      aiBtn.classList.toggle('hidden', conv.platform === 'zalo_personal');
       aiBtn.classList.toggle('on', !!conv.ai_enabled);
       $('ai-state-label').textContent = conv.ai_enabled ? 'BẬT' : 'TẮT';
     }
@@ -685,15 +842,60 @@
       const { data, error } = await state.sb
         .from('conversations')
         .select('*')
-        .order('updated_at', { ascending: false })
+        .order('last_message_at', { ascending: false, nullsFirst: false })
         .limit(100);
       if (error) {
-        toast('Lỗi tải hội thoại: ' + error.message);
+        toast('Lỗi tải hội thoại: ' + errorText(error));
         throw error;
       }
       state.conversations = data || [];
       renderConversations();
+      const selected = state.conversations.find((c) => c.id === state.selectedId);
+      if (selected) updateThreadHeader(selected);
+      else if (state.selectedId) closeThread(); // người khác đã nhận hoặc quyền đã thay đổi
       return true;
+    }
+
+    // Nhiều sự kiện Realtime đến cùng lúc chỉ tải lại danh sách một lần.
+    let refreshTimer = null;
+    function scheduleRefresh() {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        if (state.mode !== 'live') return;
+        loadConversations().catch((error) => console.warn('Không tải lại được hội thoại:', error));
+      }, 250);
+    }
+
+    async function loadMessages(id) {
+      const { data, error } = await state.sb
+        .from('messages')
+        .select('*')
+        .eq('conversation_id', id)
+        .order('created_at', { ascending: false })
+        .limit(MESSAGE_LIMIT);
+      if (error) throw error;
+      if (state.selectedId !== id) return;
+      state.messages = (data || []).reverse();
+      renderMessages();
+    }
+
+    // Realtime và lần tải lại có thể trả cùng một tin: ghép theo id.
+    function upsertMessage(message) {
+      const index = state.messages.findIndex((m) => m.id === message.id);
+      if (index >= 0) state.messages[index] = message;
+      else state.messages.push(message);
+      state.messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      renderMessages();
+    }
+
+    function markRead(conv) {
+      if (!conv?.unread_count) return;
+      conv.unread_count = 0;
+      renderConversations();
+      if (state.mode !== 'live') return;
+      state.sb.rpc('mark_conversation_read', { p_conversation_id: conv.id }).then(({ error }) => {
+        if (error) console.warn('Không đánh dấu đã đọc được:', error.message);
+      });
     }
 
     async function selectConversation(id) {
@@ -706,8 +908,8 @@
       $('thread-active').classList.remove('hidden');
       updateThreadHeader(conv);
 
-      // Backend hiện chưa có RPC đánh dấu đã đọc; không UPDATE unread_count từ client.
       renderConversations();
+      markRead(conv);
 
       if (state.mode === 'demo') {
         state.messages = (demoData.messages[id] || []).slice();
@@ -715,40 +917,37 @@
         return;
       }
 
-      const { data, error } = await state.sb
-        .from('messages')
-        .select('*')
-        .eq('conversation_id', id)
-        .order('created_at', { ascending: true })
-        .limit(100);
-      if (error) {
-        toast('Không tải được tin nhắn: ' + error.message);
-        return;
+      state.messages = [];
+      $('messages-scroll').innerHTML = '<div class="empty-state">Đang tải tin nhắn...</div>';
+      try {
+        await loadMessages(id);
+      } catch (error) {
+        if (state.selectedId !== id) return;
+        $('messages-scroll').innerHTML = '<div class="empty-state">Không tải được tin nhắn.</div>';
+        toast('Không tải được tin nhắn: ' + errorText(error));
       }
-      if (state.selectedId !== id) return;
-      state.messages = data || [];
-      renderMessages();
     }
 
     function subscribeRealtime() {
       if (state.channel) state.sb.removeChannel(state.channel);
       state.channel = state.sb
         .channel('autumn-realtime')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, () => {
-          loadConversations().catch((error) => console.warn('Realtime conversation refresh failed:', error));
-        })
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
-          const msg = payload.new;
-          if (msg.conversation_id === state.selectedId) {
-            state.messages.push(msg);
-            renderMessages();
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, scheduleRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, ({ new: msg }) => {
+          if (msg?.conversation_id && msg.conversation_id === state.selectedId) {
+            upsertMessage(msg);
+            if (msg.direction === 'inbound' && document.visibilityState === 'visible') {
+              const conv = state.conversations.find((c) => c.id === msg.conversation_id);
+              if (conv) markRead({ ...conv, unread_count: 1 });
+            }
           }
-          loadConversations().catch((error) => console.warn('Realtime conversation refresh failed:', error));
+          scheduleRefresh();
         })
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') {
             $('conn-label').textContent = 'Realtime';
             $('conn-status').classList.remove('demo');
+            resync(); // lấy các tin đến trong lúc mất kết nối
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
             $('conn-label').textContent = 'Realtime lỗi';
             console.warn('Supabase Realtime status:', status);
@@ -756,6 +955,35 @@
             $('conn-label').textContent = 'Realtime ngắt';
           }
         });
+    }
+
+    // Bù các thay đổi bị lỡ khi mất mạng hoặc khi app chạy nền.
+    async function resync() {
+      if (state.mode !== 'live') return;
+      try {
+        await loadConversations();
+        if (state.selectedId) await loadMessages(state.selectedId);
+      } catch (error) {
+        console.warn('Đồng bộ lại thất bại:', error);
+      }
+    }
+
+    // Dùng chung cho đăng nhập và khôi phục phiên.
+    async function startSession(session) {
+      state.session = session;
+      const profile = await loadProfile();
+      if (profile?.active !== true) {
+        await rejectInactiveSession(
+          profile
+            ? 'Tài khoản đang chờ quản trị viên kích hoạt hoặc đã bị khoá.'
+            : 'Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.'
+        );
+        return false;
+      }
+      await loadConversations();
+      enterApp('live');
+      subscribeRealtime();
+      return true;
     }
 
     function enterApp(mode) {
@@ -774,7 +1002,7 @@
 
       if (mode === 'demo') {
         pill.classList.add('demo');
-        $('conn-label').textContent = 'Demo cục bộ';
+        $('conn-label').textContent = 'Xem thử';
         $('set-conn').textContent = 'Chế độ xem trước cục bộ';
       } else {
         pill.classList.remove('demo');
@@ -782,6 +1010,7 @@
         $('set-conn').textContent = 'Đã cấu hình';
       }
       renderConversations();
+      if (mode === 'live') void renderZaloSessions();
     }
 
     // Demo dataset for instant UI preview
@@ -814,7 +1043,7 @@
       localStorage.removeItem('aurtum.sb.cfg');
       localStorage.removeItem('omni.sb.cfg');
 
-      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      if ('serviceWorker' in navigator && !Capacitor.isNativePlatform() && location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
 
@@ -823,38 +1052,47 @@
         return;
       }
 
+      state.sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+      state.sb.auth.onAuthStateChange((event, session) => {
+        // Gọi Supabase ngay trong callback này sẽ gây khoá chết nên phải hoãn lại.
+        setTimeout(() => {
+          if (event === 'PASSWORD_RECOVERY' && passwordMode === null) {
+            state.session = session;
+            openPasswordModal('recovered');
+          } else if (event === 'SIGNED_OUT' && state.mode === 'live') {
+            showLogin();
+            toast('Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.');
+          } else if (event === 'TOKEN_REFRESHED') {
+            state.session = session;
+          }
+        }, 0);
+      });
+
       try {
-        const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-        state.sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
         const { data, error } = await state.sb.auth.getSession();
         if (error) throw error;
-        if (data?.session) {
-          state.session = data.session;
-          const profile = await loadProfile();
-          if (!profile || profile.active !== true) {
-            await rejectInactiveSession(
-              !profile
-                ? 'Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.'
-                : 'Tài khoản đã bị khóa. Liên hệ quản trị viên.'
-            );
-            return;
-          }
-          await loadConversations();
-          subscribeRealtime();
-          enterApp('live');
-        }
+        if (data?.session) await startSession(data.session);
       } catch (e) {
+        // Giữ phiên đã lưu: lỗi ở đây thường là mất mạng, không phải phiên hỏng.
         console.warn('Khôi phục phiên lỗi:', e);
-        await rejectInactiveSession('Không thể khôi phục phiên đăng nhập. Vui lòng đăng nhập lại.');
+        showLogin();
+        toast('Không khôi phục được phiên: ' + errorText(e));
       }
     }
 
     $('btn-demo').addEventListener('click', () => {
+      demoData.conversations.forEach((c) => { c.last_message_at = c.updated_at; });
       state.profile = { id: 'demo_agent_me', display_name: 'Admin Demo', role: 'admin', active: true };
       state.conversations = demoData.conversations.map((c) => ({ ...c }));
       enterApp('demo');
-      toast('Đang xem trước giao diện multi-user (vai trò Admin)');
+      toast('Đang xem thử với dữ liệu mẫu, vai trò Admin');
     });
+
+    ['login-email', 'login-pass'].forEach((id) =>
+      $(id).addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') $('btn-login').click();
+      })
+    );
 
     $('btn-login').addEventListener('click', async () => {
       if (!state.sb) {
@@ -873,29 +1111,10 @@
       try {
         const { data, error } = await state.sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        state.session = data.session;
-        const profile = await loadProfile();
-        if (!profile || profile.active !== true) {
-          await rejectInactiveSession(
-            !profile
-              ? 'Tài khoản chưa có hồ sơ. Liên hệ quản trị viên.'
-              : 'Tài khoản đã bị khóa. Liên hệ quản trị viên.'
-          );
-          return;
-        }
-        await loadConversations();
-        subscribeRealtime();
-        enterApp('live');
-        toast('Đăng nhập thành công');
+        if (await startSession(data.session)) toast('Đăng nhập thành công');
       } catch (err) {
-        try {
-          await state.sb.auth.signOut({ scope: 'local' });
-        } catch (signOutError) {
-          console.warn('Không thể xóa phiên đăng nhập cục bộ:', signOutError);
-        }
-        state.session = null;
-        state.profile = null;
-        toast('Lỗi: ' + (err?.message || err));
+        showLogin();
+        toast(errorText(err));
       } finally {
         btn.disabled = false;
         btn.textContent = 'Đăng nhập';
@@ -907,7 +1126,73 @@
       const email = $('login-email').value.trim();
       if (!email) return toast('Nhập email trước để đặt lại mật khẩu');
       const { error } = await state.sb.auth.resetPasswordForEmail(email);
-      toast(error ? 'Lỗi: ' + error.message : 'Đã gửi email đặt lại mật khẩu');
+      if (error) return toast(errorText(error));
+      openPasswordModal('code', email);
+    });
+
+    // 'code': quên mật khẩu, xác minh bằng mã/liên kết trong email.
+    // 'recovered': đã mở liên kết khôi phục. 'signed-in': đổi mật khẩu khi đang đăng nhập.
+    let passwordMode = null;
+    let passwordEmail = '';
+    function openPasswordModal(mode, email = '') {
+      passwordMode = mode;
+      passwordEmail = email;
+      $('pass-form').reset();
+      $('pass-code-field').classList.toggle('hidden', mode !== 'code');
+      $('pass-code').required = mode === 'code';
+      $('pass-hint').textContent = mode === 'code'
+        ? `Nếu ${email} có tài khoản, bạn sẽ nhận được email. Nhập mã trong email, hoặc giữ nút đặt lại mật khẩu để sao chép liên kết rồi dán vào đây.`
+        : 'Các thiết bị khác có thể phải đăng nhập lại.';
+      $('passModal').classList.remove('hidden');
+    }
+    function closePasswordModal() {
+      $('passModal').classList.add('hidden');
+      // Huỷ khi đang ở phiên khôi phục: không giữ lại phiên đăng nhập đó.
+      if (passwordMode !== 'signed-in' && state.mode !== 'live') {
+        state.sb?.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+      passwordMode = null;
+    }
+    $('pass-cancel').addEventListener('click', closePasswordModal);
+    $('pass-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = $('pass-submit');
+      const newPassword = $('pass-new').value;
+      button.disabled = true;
+      try {
+        if (passwordMode === 'code') {
+          const code = $('pass-code').value.trim();
+          let tokenHash = null;
+          try {
+            const params = new URL(code).searchParams;
+            tokenHash = params.get('token_hash') || params.get('token');
+          } catch { /* không phải liên kết: là mã số */ }
+          const { error } = await state.sb.auth.verifyOtp(
+            tokenHash
+              ? { token_hash: tokenHash, type: 'recovery' }
+              : { email: passwordEmail, token: code, type: 'recovery' }
+          );
+          if (error) throw error;
+          // Mã chỉ dùng một lần; nếu bước sau lỗi thì chỉ cần nhập lại mật khẩu.
+          passwordMode = 'recovered';
+          $('pass-code-field').classList.add('hidden');
+          $('pass-code').required = false;
+        }
+        const { data, error } = await state.sb.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        $('passModal').classList.add('hidden');
+        const wasLive = state.mode === 'live';
+        passwordMode = null;
+        if (wasLive) toast('Đã đổi mật khẩu');
+        else {
+          const { data: current } = await state.sb.auth.getSession();
+          if (data?.user && current?.session && (await startSession(current.session))) toast('Đã đổi mật khẩu');
+        }
+      } catch (error) {
+        toast(errorText(error));
+      } finally {
+        button.disabled = false;
+      }
     });
 
     $('btn-signup').addEventListener('click', async () => {
@@ -918,12 +1203,17 @@
       const { error } = await state.sb.auth.signUp({
         email,
         password,
-        options: { data: { display_name: email.split('@')[0] } },
+        options: {
+          data: { display_name: email.split('@')[0] }
+        },
       });
-      toast(error ? 'Lỗi: ' + error.message : 'Đã gửi yêu cầu tạo tài khoản (chờ xác nhận email)');
+      toast(error ? errorText(error) : 'Đã tạo yêu cầu. Xác nhận email rồi chờ quản trị viên kích hoạt.');
     });
 
-    $('btn-back').addEventListener('click', () => $('inbox-layout').classList.remove('has-selection'));
+    $('btn-back').addEventListener('click', () => {
+      closeThread();
+      renderConversations();
+    });
     $('search-input').addEventListener('input', (e) => {
       state.search = e.target.value;
       renderConversations();
@@ -961,16 +1251,15 @@
         }
         toast('Đã nhận hội thoại');
       } catch (error) {
-        toast('Lỗi nhận việc: ' + (error?.message || error));
+        toast('Lỗi nhận việc: ' + errorText(error));
       } finally {
         button.disabled = false;
       }
     });
 
     $('btn-release').addEventListener('click', async () => {
-      if (!isAdmin()) return;
       const conv = state.conversations.find((c) => c.id === state.selectedId);
-      if (!conv) return;
+      if (!conv || !canManage(conv)) return;
       const button = $('btn-release');
       button.disabled = true;
       try {
@@ -989,7 +1278,7 @@
         }
         toast('Đã trả hội thoại về pool');
       } catch (error) {
-        toast('Lỗi trả pool: ' + (error?.message || error));
+        toast('Lỗi trả pool: ' + errorText(error));
       } finally {
         button.disabled = false;
       }
@@ -1014,7 +1303,7 @@
         renderConversations();
         toast(next ? 'Đã BẬT AI tự động trả lời' : 'Đã TẮT AI cho hội thoại này');
       } catch (error) {
-        toast('Không cập nhật được AI: ' + (error?.message || error));
+        toast('Không cập nhật được AI: ' + errorText(error));
       } finally {
         button.disabled = false;
       }
@@ -1032,12 +1321,12 @@
         demoData.messages[conv.id] = demoData.messages[conv.id] || [];
         demoData.messages[conv.id].push(msg);
         conv.last_message = text;
-        conv.updated_at = msg.created_at;
+        conv.last_message_at = msg.created_at;
         state.messages.push(msg);
         input.value = '';
         renderMessages();
         renderConversations();
-        toast('Đã gửi (chế độ demo cục bộ)');
+        toast('Đã gửi (xem thử, không gửi tin thật)');
         return;
       }
 
@@ -1049,49 +1338,35 @@
           const { error: assignErr } = await state.sb.rpc('claim_conversation', {
             p_conversation_id: conversationId,
           });
-          if (assignErr) throw new Error('Không thể nhận hội thoại: ' + assignErr.message);
+          if (assignErr) throw new Error('Không thể nhận hội thoại: ' + errorText(assignErr));
           conv.assigned_to = currentUserId();
           updateThreadHeader(conv);
         }
 
         // send-message owns provider delivery and the single outbound DB insert.
-        const { data, error } = await state.sb.functions.invoke('send-message', {
-          body: {
-            conversationId,
-            platform: conv.platform,
-            recipientId: conv.sender_id,
-            text,
-          },
+        const data = await invokeFunction('send-message', {
+          conversationId,
+          platform: conv.platform,
+          recipientId: conv.sender_id,
+          text,
         });
-        if (error) throw new Error(error.message || 'send-message thất bại');
-        if (data?.ok === false || data?.error) {
-          throw new Error(data.error || 'Gửi tin thất bại');
-        }
 
         input.value = '';
         input.style.height = 'auto';
-        toast('Đã gửi tin nhắn');
-        if (state.selectedId === conversationId) {
-          const { data: messages, error: messagesError } = await state.sb
-            .from('messages')
-            .select('*')
-            .eq('conversation_id', conversationId)
-            .order('created_at', { ascending: true })
-            .limit(100);
-          if (messagesError) {
-            console.warn('Đã gửi nhưng không tải lại được lịch sử:', messagesError);
-          } else {
-            state.messages = messages || [];
-            renderMessages();
-          }
-        }
-        await loadConversations();
+        toast(data?.queued ? 'Đã đưa tin nhắn vào hàng chờ Zalo' : 'Đã gửi tin nhắn');
+        // Tin đã gửi: lỗi khi tải lại lịch sử không được báo thành lỗi gửi.
+        await resync();
       } catch (err) {
-        toast('Lỗi gửi tin: ' + (err?.message || err));
+        toast('Lỗi gửi tin: ' + errorText(err));
       } finally {
         input.disabled = false;
         input.focus();
       }
+    });
+
+    $('composer-input').addEventListener('input', (event) => {
+      event.target.style.height = 'auto';
+      event.target.style.height = event.target.scrollHeight + 'px';
     });
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {
@@ -1101,18 +1376,165 @@
         btn.classList.add('active');
         document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
         $('tab-' + target).classList.add('active');
+        if (target === 'channels' && state.mode === 'live') void renderZaloSessions();
       });
+    });
+
+    let qrPollTimer = null;
+    function stopQrPolling() {
+      clearInterval(qrPollTimer);
+      qrPollTimer = null;
+    }
+    function closeQrModal() {
+      stopQrPolling();
+      $('qrModal').classList.add('hidden');
+    }
+    $('qrClose').addEventListener('click', closeQrModal);
+
+    const QR_ERRORS = {
+      qr_declined: 'Bạn đã từ chối đăng nhập trên điện thoại.',
+      session_limit_reached: 'Workspace đã đạt số tài khoản Zalo tối đa. Thu hồi một phiên cũ rồi thử lại.',
+      provider_timeout: 'Zalo phản hồi quá chậm. Vui lòng thử lại.',
+      superseded: 'Yêu cầu này đã được thay bằng một mã QR mới hơn.',
+    };
+
+    async function renderZaloSessions() {
+      const box = $('zaloSessions');
+      if (!box || !state.sb || state.mode !== 'live') return;
+      box.textContent = 'Đang tải phiên Zalo...';
+      const { data, error } = await state.sb.rpc('my_sessions');
+      if (error) {
+        box.textContent = 'Không tải được danh sách phiên: ' + errorText(error);
+        return;
+      }
+
+      const sessions = (data || []).filter((s) => s.platform === 'zalo_personal');
+      if (!sessions.length) {
+        box.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 0;">Chưa kết nối Zalo cá nhân.</div>';
+        return;
+      }
+
+      box.innerHTML = sessions.map((s) => {
+        const active = s.status === 'active';
+        const label = active ? 'Đang hoạt động' : (s.status === 'expired' ? 'Hết hạn' : 'Đã thu hồi');
+        const action = active
+          ? '<button class="qr-btn" data-zalo-revoke="' + escapeHtml(s.id) + '" type="button">Thu hồi</button>'
+          : '<button class="qr-btn" data-zalo-delete="' + escapeHtml(s.id) + '" type="button">Xoá</button>';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);">'
+          + '<div style="font-size:22px;">💬</div><div style="flex:1;min-width:0;">'
+          + '<div style="font-size:13px;font-weight:600;">' + escapeHtml(s.account_name || 'Zalo cá nhân') + '</div>'
+          + '<div style="font-size:11px;color:var(--muted);">' + label + ' · ' + escapeHtml(s.cookie_last4 || 'cookie ẩn')
+          + ' · ' + new Date(s.created_at).toLocaleDateString('vi-VN') + '</div></div>' + action + '</div>';
+      }).join('');
+
+      box.querySelectorAll('[data-zalo-revoke]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          if (!confirm('Thu hồi phiên Zalo này?')) return;
+          button.disabled = true;
+          const { error: rpcError } = await state.sb.rpc('revoke_session', {
+            p_session_id: button.dataset.zaloRevoke,
+          });
+          if (rpcError) toast('Không thu hồi được: ' + errorText(rpcError));
+          else toast('Đã thu hồi phiên Zalo');
+          await renderZaloSessions();
+        });
+      });
+
+      box.querySelectorAll('[data-zalo-delete]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          if (!confirm('Xoá vĩnh viễn phiên này và dữ liệu cookie đã mã hoá?')) return;
+          button.disabled = true;
+          const { error: rpcError } = await state.sb.rpc('delete_session', {
+            p_session_id: button.dataset.zaloDelete,
+          });
+          if (rpcError) toast('Không xoá được: ' + errorText(rpcError));
+          else toast('Đã xoá phiên Zalo');
+          await renderZaloSessions();
+        });
+      });
+    }
+
+    $('zaloLoginBtn')?.addEventListener('click', async () => {
+      if (state.mode !== 'live' || !state.sb) return toast('Đăng nhập để kết nối Zalo');
+      const modal = $('qrModal');
+      const area = $('qrArea');
+      const status = $('qrStatus');
+      modal.classList.remove('hidden');
+      stopQrPolling();
+      area.textContent = 'Đang tạo QR...';
+      status.textContent = 'Đang gửi yêu cầu...';
+
+      const { data: requestId, error } = await state.sb.rpc('start_zalo_login');
+      if (error) {
+        area.textContent = 'Không tạo được QR';
+        status.textContent = errorText(error);
+        return;
+      }
+
+      if (modal.classList.contains('hidden')) return; // đã đóng trong lúc chờ
+
+      const startedAt = Date.now();
+      status.textContent = 'Đang chờ máy chủ Zalo tạo mã...';
+      const poll = async () => {
+        const { data: rows, error: pollError } = await state.sb.rpc('zalo_login_status', {
+          p_request_id: requestId,
+        });
+        if (pollError) {
+          stopQrPolling();
+          status.textContent = errorText(pollError);
+          return;
+        }
+        const row = rows?.[0];
+        if (!row || !qrPollTimer) return;
+
+        if (row.status === 'pending' && Date.now() - startedAt > 20_000) {
+          stopQrPolling();
+          area.textContent = 'Chưa tạo được QR';
+          status.textContent = 'Máy chủ Zalo cá nhân chưa chạy nên không tạo được mã. Báo quản trị viên khởi động worker rồi thử lại.';
+          return;
+        }
+
+        if (row.status === 'awaiting_scan' && row.qr_data) {
+          if (/^data:image\/(png|jpeg);base64,/.test(row.qr_data)) {
+            area.innerHTML = '<img alt="Zalo QR login" style="max-width:100%;height:auto;" src="' + row.qr_data + '">';
+            status.textContent = 'Mở Zalo trên điện thoại và quét mã QR.';
+          } else {
+            status.textContent = 'Worker trả về định dạng QR không hợp lệ.';
+          }
+        } else if (row.status === 'completed') {
+          stopQrPolling();
+          status.textContent = 'Đã kết nối Zalo thành công.';
+          area.textContent = 'Hoàn tất';
+          await renderZaloSessions();
+          await loadConversations();
+        } else if (row.status === 'failed' || row.status === 'expired') {
+          stopQrPolling();
+          area.textContent = 'Mã QR không còn hiệu lực';
+          status.textContent = QR_ERRORS[row.error]
+            || (row.status === 'expired' ? 'Mã QR đã hết hạn. Đóng cửa sổ này và tạo mã mới.' : 'Đăng nhập Zalo thất bại. Vui lòng thử lại.');
+        }
+      };
+
+      qrPollTimer = setInterval(() => { void poll(); }, 1500);
+      await poll();
+    });
+
+    $('zaloRevokeAll')?.addEventListener('click', async () => {
+      if (!state.sb || state.mode !== 'live') return toast('Không khả dụng khi xem thử');
+      if (!confirm('Thu hồi tất cả session trong các workspace bạn quản trị?')) return;
+      const { data, error } = await state.sb.rpc('revoke_all_sessions');
+      if (error) return toast('Không thu hồi được: ' + errorText(error));
+      toast('Đã thu hồi ' + (data ?? 0) + ' phiên');
+      await renderZaloSessions();
     });
 
     $('btn-open-tiktok').addEventListener('click', async () => {
       const button = $('btn-open-tiktok');
       button.disabled = true;
       try {
-        const { Browser } = await import('https://esm.sh/@capacitor/browser@6.0.0?bundle');
         await Browser.open({
           url: 'https://www.tiktok.com/',
           toolbarColor: '#0E1525',
-          presentationStyle: 'fullscreen',
         });
       } catch (error) {
         console.error('Không thể mở trình duyệt TikTok tích hợp:', error);
@@ -1122,31 +1544,69 @@
       }
     });
 
-    $('btn-change-pass').addEventListener('click', async () => {
-      if (!state.sb || !state.session?.user?.email) return toast('Không khả dụng ở chế độ demo');
-      const { error } = await state.sb.auth.resetPasswordForEmail(state.session.user.email);
-      toast(error ? 'Lỗi: ' + error.message : 'Đã gửi email đổi mật khẩu');
+    $('btn-change-pass').addEventListener('click', () => {
+      if (state.mode !== 'live') return toast('Không khả dụng khi xem thử');
+      openPasswordModal('signed-in');
     });
 
-    $('btn-logout').addEventListener('click', async () => {
-      if (state.sb) {
-        if (state.channel) {
-          try { state.sb.removeChannel(state.channel); } catch {}
-          state.channel = null;
-        }
-        try { await state.sb.auth.signOut(); } catch {}
+    $('btn-delete-account').addEventListener('click', async () => {
+      if (state.mode !== 'live') return toast('Không khả dụng khi xem thử');
+      const email = state.session?.user?.email;
+      if (!confirm(`Xoá vĩnh viễn tài khoản ${email}? Thao tác này không thể hoàn tác.`)) return;
+      const button = $('btn-delete-account');
+      button.disabled = true;
+      try {
+        const { error } = await state.sb.rpc('delete_my_account', { p_confirm_email: email });
+        if (error) throw error;
+        await signOut();
+        toast('Đã xoá tài khoản');
+      } catch (error) {
+        toast(errorText(error));
+      } finally {
+        button.disabled = false;
       }
-      state.mode = 'idle';
-      state.session = null;
-      state.profile = null;
-      state.conversations = [];
-      state.messages = [];
-      state.selectedId = null;
-      $('login-pass').value = '';
-      $('app-view').classList.add('hidden');
-      $('login-view').classList.remove('hidden');
+    });
+
+    async function signOut() {
+      const live = state.mode === 'live';
+      showLogin(); // đổi mode trước để onAuthStateChange không báo "phiên đã kết thúc"
+      if (!live) return;
+      if (state.channel) {
+        const channel = state.channel;
+        state.channel = null;
+        try { await state.sb.removeChannel(channel); } catch {}
+      }
+      try { await state.sb.auth.signOut({ scope: 'local' }); } catch {}
+    }
+
+    $('btn-logout').addEventListener('click', async () => {
+      await signOut();
       toast('Đã đăng xuất');
     });
+
+    document.querySelectorAll('[data-external]').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        Browser.open({ url: link.href }).catch(() => toast('Không mở được liên kết'));
+      });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') resync();
+    });
+
+    if (Capacitor.isNativePlatform()) {
+      // Nút Back của Android: đóng cửa sổ, quay về danh sách, về Hộp thư, rồi mới thu nhỏ app.
+      App.addListener('backButton', () => {
+        if (!$('qrModal').classList.contains('hidden')) return closeQrModal();
+        if (!$('passModal').classList.contains('hidden')) return closePasswordModal();
+        if (!$('tab-inbox').classList.contains('active') && state.mode !== 'idle') {
+          return document.querySelector('.nav-btn[data-tab="inbox"]').click();
+        }
+        if (state.selectedId) return $('btn-back').click();
+        App.minimizeApp();
+      });
+    }
 
     boot();
   </script>

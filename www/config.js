@@ -1,4 +1,4 @@
-// Public client configuration for Pyincc - Autumn Chat.
+// Public client configuration for Pyincc - Autunm Chat.
 // Supabase publishable keys are designed for use in client applications.
 // Row Level Security remains the authorization boundary.
 window.AUTUMN_CONFIG = Object.freeze({

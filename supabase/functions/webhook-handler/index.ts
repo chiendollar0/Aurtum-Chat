@@ -1,7 +1,7 @@
 // Pyincc - Autumn Chat — Supabase Edge Function: webhook-handler
 // Deploy: supabase functions deploy webhook-handler --no-verify-jwt
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
 type Platform = 'facebook' | 'instagram' | 'zalo';
 
@@ -10,13 +10,13 @@ interface NormalizedMessage {
   senderId: string;
   senderName?: string;
   text: string;
-  externalMessageId?: string;
+  externalMessageId: string;
 }
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
-const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
+const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite';
 const AI_SYSTEM_PROMPT =
   Deno.env.get('AI_SYSTEM_PROMPT') ??
   "Bạn là nhân viên chăm sóc khách hàng của Pyincc - Autumn Chat. Luôn xưng 'em', gọi khách là 'anh/chị'. Trả lời ngắn gọn, lịch sự, hữu ích.";
@@ -24,6 +24,8 @@ const AI_SYSTEM_PROMPT =
 const META_VERIFY_TOKEN = Deno.env.get('META_VERIFY_TOKEN') ?? '';
 const META_APP_SECRET = Deno.env.get('META_APP_SECRET') ?? '';
 const META_PAGE_ACCESS_TOKEN = Deno.env.get('META_PAGE_ACCESS_TOKEN') ?? '';
+
+const META_GRAPH_VERSION = Deno.env.get('META_GRAPH_VERSION') ?? 'v25.0';
 
 const ZALO_OA_ACCESS_TOKEN = Deno.env.get('ZALO_OA_ACCESS_TOKEN') ?? '';
 const ZALO_APP_ID = Deno.env.get('ZALO_APP_ID') ?? '';
@@ -94,31 +96,64 @@ async function verifyZaloMac(
   return timingSafeEqualHex(actualHex, normalizedMac);
 }
 
+const ATTACHMENT_LABELS: Record<string, string> = {
+  image: '[Hình ảnh]',
+  gif: '[Ảnh GIF]',
+  sticker: '[Sticker]',
+  audio: '[Tin nhắn thoại]',
+  video: '[Video]',
+  file: '[Tệp đính kèm]',
+  link: '[Liên kết]',
+  location: '[Vị trí]',
+  business_card: '[Danh thiếp]',
+  fallback: '[Liên kết]',
+  template: '[Tin nhắn mẫu]',
+  share: '[Bài viết được chia sẻ]',
+  story_mention: '[Nhắc đến trong tin (story)]',
+};
+const attachmentLabel = (type: unknown): string =>
+  ATTACHMENT_LABELS[String(type ?? '')] ?? '[Nội dung chưa hỗ trợ hiển thị]';
+
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+const asList = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.map(asRecord).filter((v) => v !== undefined) : [];
+const asText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+// Chỉ trả về những sự kiện là tin nhắn thật của khách. Các sự kiện khác (đã đọc, đã nhận,
+// echo, reaction...) được bỏ qua và webhook vẫn trả 200: nếu trả lỗi, Meta sẽ gửi lại liên
+// tục và có thể tắt đăng ký webhook.
 function normalizePayload(body: Record<string, unknown>): NormalizedMessage[] {
   const results: NormalizedMessage[] = [];
 
   // 1. Meta (Facebook Page & Instagram DM)
   if (body.object === 'page' || body.object === 'instagram') {
     const platform: Platform = body.object === 'instagram' ? 'instagram' : 'facebook';
-    const entries = Array.isArray(body.entry) ? body.entry : [];
-    for (const entry of entries) {
-      const messaging = Array.isArray((entry as Record<string, unknown>).messaging)
-        ? ((entry as Record<string, unknown>).messaging as Array<Record<string, unknown>>)
-        : [];
-      for (const evt of messaging) {
-        const message = evt.message as Record<string, unknown> | undefined;
-        const sender = evt.sender as Record<string, unknown> | undefined;
-        if (message?.is_echo) continue;
-        const text = typeof message?.text === 'string' ? message.text.trim() : '';
-        const senderId = typeof sender?.id === 'string' ? sender.id : '';
-        if (senderId && text) {
-          results.push({
-            platform,
-            senderId,
-            text,
-            externalMessageId:
-              typeof message?.mid === 'string' && message.mid.trim() ? message.mid : undefined,
-          });
+    for (const entry of asList(body.entry)) {
+      for (const evt of asList(entry.messaging)) {
+        const senderId = asText(asRecord(evt.sender)?.id);
+        if (!senderId) continue;
+
+        const message = asRecord(evt.message);
+        if (message) {
+          if (message.is_echo || message.is_deleted) continue;
+          const externalMessageId = asText(message.mid);
+          const text = [
+            asText(message.text),
+            ...asList(message.attachments).map((a) => attachmentLabel(a.type)),
+          ].filter(Boolean).join('\n') || attachmentLabel(null);
+          if (externalMessageId) results.push({ platform, senderId, text, externalMessageId });
+          continue;
+        }
+
+        const postback = asRecord(evt.postback);
+        if (postback) {
+          const text = asText(postback.title) || asText(postback.payload);
+          const externalMessageId =
+            asText(postback.mid) || (evt.timestamp ? `postback:${senderId}:${evt.timestamp}` : '');
+          if (text && externalMessageId) results.push({ platform, senderId, text, externalMessageId });
         }
       }
     }
@@ -126,56 +161,22 @@ function normalizePayload(body: Record<string, unknown>): NormalizedMessage[] {
   }
 
   // 2. Zalo Official Account
-  if (typeof body.event_name === 'string' && body.event_name.startsWith('user_send_')) {
-    const sender = body.sender as Record<string, unknown> | undefined;
-    const message = body.message as Record<string, unknown> | undefined;
-    const senderId = typeof sender?.id === 'string' ? sender.id : '';
-    const text =
-      typeof message?.text === 'string' && message.text.trim()
-        ? message.text.trim()
-        : `[${body.event_name.replace('user_send_', '').toUpperCase()}]`;
-    if (senderId) {
+  const eventName = asText(body.event_name);
+  if (eventName.startsWith('user_send_')) {
+    const message = asRecord(body.message);
+    const senderId = asText(asRecord(body.sender)?.id);
+    const externalMessageId = asText(message?.msg_id);
+    if (senderId && externalMessageId) {
       results.push({
         platform: 'zalo',
         senderId,
-        text,
-        externalMessageId:
-          typeof message?.msg_id === 'string' && message.msg_id.trim()
-            ? message.msg_id
-            : undefined,
+        text: asText(message?.text) || attachmentLabel(eventName.slice('user_send_'.length)),
+        externalMessageId,
       });
     }
   }
 
   return results;
-}
-
-function hasUnsupportedMetaEvent(body: Record<string, unknown>): boolean {
-  const entries = Array.isArray(body.entry) ? body.entry : [];
-  if (entries.length === 0) return true;
-  return entries.some((entry) => {
-    if (!entry || typeof entry !== 'object') return true;
-    const messaging = Array.isArray((entry as Record<string, unknown>).messaging)
-      ? ((entry as Record<string, unknown>).messaging as Array<Record<string, unknown>>)
-      : [];
-    if (messaging.length === 0) return true;
-    return messaging.some((event) => {
-      if (!event || typeof event !== 'object') return true;
-      if (event.read || event.delivery) return false;
-      const message = event.message as Record<string, unknown> | undefined;
-      if (!message) return true;
-      if (message.is_echo) return false;
-      const sender = event.sender as Record<string, unknown> | undefined;
-      return (
-        typeof message.text !== 'string' ||
-        !message.text.trim() ||
-        typeof message.mid !== 'string' ||
-        !message.mid.trim() ||
-        typeof sender?.id !== 'string' ||
-        !sender.id
-      );
-    });
-  });
 }
 
 async function askGemini(history: Array<{ direction: string; content: string }>): Promise<string | null> {
@@ -204,20 +205,17 @@ async function askGemini(history: Array<{ direction: string; content: string }>)
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     GEMINI_MODEL
-  )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  )}:generateContent`;
 
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+    signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
       contents,
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 512,
-        topP: 0.95,
-        topK: 40,
-      },
+      // Token suy luận cũng tính vào giới hạn này, nên cần rộng hơn độ dài câu trả lời.
+      generationConfig: { maxOutputTokens: 2048 },
     }),
   });
 
@@ -228,8 +226,12 @@ async function askGemini(history: Array<{ direction: string; content: string }>)
   }
 
   const data = await res.json();
-  const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  return typeof reply === 'string' && reply.trim() ? reply.trim() : null;
+  const reply = asList(data?.candidates?.[0]?.content?.parts)
+    .filter((part) => !part.thought)
+    .map((part) => (typeof part.text === 'string' ? part.text : ''))
+    .join('')
+    .trim();
+  return reply || null;
 }
 
 async function sendToPlatform(platform: Platform, recipientId: string, text: string): Promise<boolean> {
@@ -239,7 +241,7 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
       return false;
     }
     const res = await fetch(
-      `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/me/messages?access_token=${encodeURIComponent(
         META_PAGE_ACCESS_TOKEN
       )}`,
       {
@@ -276,8 +278,10 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
         message: { text },
       }),
     });
-    if (!res.ok) {
-      console.error('Zalo send error:', await res.text());
+    // Zalo trả HTTP 200 kèm `error` khác 0 khi từ chối tin nhắn.
+    const result = await res.json().catch(() => null);
+    if (!res.ok || !result || Number(result.error ?? 0) !== 0) {
+      console.error('Zalo send error:', res.status, result?.error, result?.message);
       return false;
     }
     return true;
@@ -286,55 +290,61 @@ async function sendToPlatform(platform: Platform, recipientId: string, text: str
   return false;
 }
 
-async function processMessage(msg: NormalizedMessage): Promise<boolean> {
+interface RecordedMessage {
+  conversationId: string;
+  aiEnabled: boolean;
+}
+
+/** Lưu tin nhắn; trả về null khi sự kiện đã được xử lý trước đó. */
+async function recordMessage(msg: NormalizedMessage): Promise<RecordedMessage | null> {
   const { data, error } = await supabase.rpc('record_inbound_message', {
     p_platform: msg.platform,
     p_sender_id: msg.senderId,
     p_sender_name: msg.senderName ?? `${msg.platform.toUpperCase()} #${msg.senderId.slice(-4)}`,
     p_text: msg.text,
-    p_external_message_id: msg.externalMessageId ?? null,
+    p_external_message_id: msg.externalMessageId,
   });
   if (error) throw new Error(`Record inbound message failed: ${error.message}`);
 
   const conv = Array.isArray(data) ? data[0] : data;
-  if (!conv?.inserted || !conv.conversation_id) return false;
+  if (!conv?.inserted || !conv.conversation_id) return null;
+  return { conversationId: conv.conversation_id, aiEnabled: !!conv.ai_enabled };
+}
 
-  // 3. Auto-reply with Gemini if enabled
-  if (!conv.ai_enabled) return true;
-
+async function autoReply(msg: NormalizedMessage, conversationId: string): Promise<void> {
   const { data: recentRows } = await supabase
     .from('messages')
     .select('direction, content')
-    .eq('conversation_id', conv.conversation_id)
+    .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(6);
 
-  const history = (recentRows ?? []).reverse();
-  const aiReply = await askGemini(history);
-  if (!aiReply) return true;
+  const aiReply = await askGemini((recentRows ?? []).reverse());
+  if (!aiReply) return;
+  if (!(await sendToPlatform(msg.platform, msg.senderId, aiReply))) return;
 
-  // 4. Send reply to platform & save outbound message
-  const sent = await sendToPlatform(msg.platform, msg.senderId, aiReply);
-  if (sent || msg.senderId.startsWith('test_')) {
-    const { error: replyError } = await supabase.from('messages').insert({
-      conversation_id: conv.conversation_id,
-      direction: 'outbound',
-      content: aiReply,
-      sender_type: 'ai',
-    });
-    if (replyError) {
-      console.error('Save AI reply failed:', replyError);
-      return true;
-    }
-    await supabase
-      .from('conversations')
-      .update({
-        last_message: aiReply,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', conv.conversation_id);
-  }
-  return true;
+  const now = new Date().toISOString();
+  const { error: replyError } = await supabase.from('messages').insert({
+    conversation_id: conversationId,
+    direction: 'outbound',
+    content: aiReply,
+    sender_type: 'ai',
+    delivery_status: 'sent',
+  });
+  if (replyError) console.error('Save AI reply failed:', replyError.message);
+  const { error: convError } = await supabase
+    .from('conversations')
+    .update({ last_message: aiReply, last_message_at: now, updated_at: now })
+    .eq('id', conversationId);
+  if (convError) console.error('Update conversation after AI reply failed:', convError.message);
+}
+
+// Trả 200 cho Meta/Zalo ngay sau khi lưu tin; phần gọi AI chạy nền để không quá hạn webhook.
+async function runInBackground(task: Promise<void>): Promise<void> {
+  const guarded = task.catch((error) => console.error('Auto reply failed:', error));
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+  if (runtime) runtime.waitUntil(guarded);
+  else await guarded;
 }
 
 Deno.serve(async (req: Request) => {
@@ -366,14 +376,14 @@ Deno.serve(async (req: Request) => {
   const rawBody = await req.text();
   let body: Record<string, unknown>;
   try {
-    body = JSON.parse(rawBody);
+    body = asRecord(JSON.parse(rawBody)) ?? {};
   } catch {
     return new Response('Invalid JSON', { status: 400 });
   }
 
   // Verify signature per platform
   const isMeta = body.object === 'page' || body.object === 'instagram';
-  const isZalo = typeof body.event_name === 'string' && body.event_name.startsWith('user_send_');
+  const isZalo = !isMeta && typeof body.event_name === 'string';
   if (!isMeta && !isZalo) {
     return new Response('Unsupported webhook payload', { status: 400 });
   }
@@ -398,23 +408,21 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const messages = normalizePayload(body);
-  if (
-    (isMeta && hasUnsupportedMetaEvent(body)) ||
-    (isZalo && (messages.length === 0 || messages.some((message) => !message.externalMessageId)))
-  ) {
-    return new Response('Unsupported inbound message payload', { status: 422 });
-  }
-
   let processed = 0;
-  try {
-    for (const message of messages) {
-      if (await processMessage(message)) processed++;
+  let failed = 0;
+  for (const message of normalizePayload(body)) {
+    try {
+      const recorded = await recordMessage(message);
+      if (!recorded) continue;
+      processed++;
+      if (recorded.aiEnabled) await runInBackground(autoReply(message, recorded.conversationId));
+    } catch (error) {
+      failed++;
+      console.error('Webhook processing failed:', error);
     }
-  } catch (error) {
-    console.error('Webhook processing failed:', error);
-    return new Response('Webhook processing failed', { status: 500 });
   }
+  // Báo lỗi để nền tảng gửi lại; tin đã lưu được bỏ qua nhờ webhook_event_receipts.
+  if (failed) return new Response('Webhook processing failed', { status: 500 });
 
   return new Response(JSON.stringify({ ok: true, processed }), {
     status: 200,

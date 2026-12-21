@@ -44,7 +44,7 @@ supabase link --project-ref <PROJECT_REF>
 
 supabase secrets set \
   GEMINI_API_KEY="AIzaSy..." \
-  GEMINI_MODEL="gemini-2.5-flash" \
+  GEMINI_MODEL="gemini-3.5-flash-lite" \
   META_VERIFY_TOKEN="autumn_verify_2026" \
   META_APP_SECRET="your_meta_app_secret" \
   META_PAGE_ACCESS_TOKEN="your_page_access_token" \
@@ -59,6 +59,10 @@ supabase functions deploy refresh-zalo-token --no-verify-jwt
 ```
 
 Với project mới, `schema.sql` đã tạo bảng `public.zalo_tokens`. Với project hiện hữu, chạy migration `004_zalo_token_storage.sql` sau migration `003_security_hardening.sql`, trước khi deploy functions. Sau đó thêm Zalo access/refresh token ban đầu theo hướng dẫn tại [`03-zalo-setup.md`](./03-zalo-setup.md). Không lưu service-role key trong GitHub Secrets hoặc client app.
+
+> `schema.sql` là bản cài đặt ban đầu (v1.1). Sau khi chạy file này, chạy tiếp lần lượt các migration từ `005` trở đi trong `supabase/migrations/`.
+
+Để khôi phục mật khẩu bằng mã trong ứng dụng, vào **Authentication → Email Templates → Reset Password** và thêm `{{ .Token }}` vào nội dung email.
 
 ## 1.5 Kiểm tra nhanh
 ```bash
