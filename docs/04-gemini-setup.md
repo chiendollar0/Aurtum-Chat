@@ -3,7 +3,7 @@
 1. Lấy API key tại [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
 2. Set vào Supabase:
    ```bash
-   supabase secrets set GEMINI_API_KEY="AIzaSy..." GEMINI_MODEL="gemini-2.5-flash"
+   supabase secrets set GEMINI_API_KEY="AIzaSy..." GEMINI_MODEL="gemini-3.5-flash-lite"
    ```
 3. Với prompt dài, lưu vào file tạm `prompt.txt` rồi set secret (nhớ xóa file sau khi set, file đã nằm trong `.gitignore`):
    ```bash

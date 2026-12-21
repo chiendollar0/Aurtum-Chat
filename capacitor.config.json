@@ -11,15 +11,19 @@
     "backgroundColor": "#070B14"
   },
   "plugins": {
-    "PushNotifications": {
-      "presentationOptions": [
-        "badge",
-        "sound",
-        "alert"
-      ]
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
     },
-    "LocalNotifications": {
-      "iconColor": "#00E5FF"
+    "Keyboard": {
+      "resize": "native",
+      "style": "DARK"
     }
+  },
+  "backgroundColor": "#070B14",
+  "ios": {
+    "backgroundColor": "#070B14",
+    "contentInset": "never"
   }
 }

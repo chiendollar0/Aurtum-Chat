@@ -23,6 +23,15 @@ const sb = createClient(SUPABASE_URL, SERVICE_ROLE, {
 });
 const activeApis = new Map();
 const loginInFlight = new Set();
+const restoreFailures = new Map(); // session id -> số lần khôi phục lỗi liên tiếp
+const retryAfter = new Map(); // session id -> thời điểm được phép kết nối lại
+const MAX_RESTORE_FAILURES = 5;
+const DUPLICATE_BACKOFF_MS = 10 * 60_000;
+// Lỗi do chính worker tạo ra; an toàn để hiển thị cho người dùng.
+const KNOWN_ERRORS = new Set([
+  "session_limit_reached", "missing_login_credentials", "tenant_lookup_failed",
+  "session_count_failed", "session_save_failed", "session_lookup_failed",
+]);
 let draining = false;
 
 function encrypt(value) {
@@ -56,6 +65,7 @@ function cookieLast4(credentials) {
 }
 
 function safeErrorCode(error) {
+  if (KNOWN_ERRORS.has(error?.message)) return error.message;
   const code = String(error?.code || error?.name || "").toLowerCase();
   if (code.includes("timeout")) return "provider_timeout";
   if (code.includes("auth") || code.includes("login")) return "provider_auth_failed";
@@ -63,17 +73,20 @@ function safeErrorCode(error) {
   return "provider_error";
 }
 
+// Chỉ cập nhật yêu cầu còn đang chờ: yêu cầu đã hết hạn, bị từ chối hoặc bị thay thế
+// giữ nguyên trạng thái cuối cùng.
 async function updateLoginRequest(id, patch) {
   const { error } = await sb.from("login_requests").update({
     ...patch,
     updated_at: new Date().toISOString(),
-  }).eq("id", id);
+  }).eq("id", id).eq("status", "awaiting_scan");
   if (error) throw new Error("login_request_update_failed");
 }
 
 async function handleLoginRequest(request) {
   if (loginInFlight.has(request.id)) return;
   loginInFlight.add(request.id);
+  let settled = false; // đã có kết quả cuối (hết hạn/bị từ chối), không ghi đè bằng "failed"
   try {
     const { data: claimed, error: claimError } = await sb
       .from("login_requests")
@@ -86,7 +99,7 @@ async function handleLoginRequest(request) {
 
     let credentials = null;
     let displayName = null;
-    const zalo = new Zalo({ logging: false });
+    const zalo = new Zalo({ logging: false, checkUpdate: false });
     const api = await zalo.loginQR(
       { userAgent: QR_USER_AGENT, language: "vi" },
       (event) => {
@@ -102,14 +115,15 @@ async function handleLoginRequest(request) {
           }).catch(() => {});
         } else if (event.type === LoginQRCallbackEventType.QRCodeScanned) {
           displayName = event.data?.display_name || displayName;
-          void updateLoginRequest(request.id, { status: "awaiting_scan" }).catch(() => {});
         } else if (event.type === LoginQRCallbackEventType.QRCodeExpired) {
+          settled = true;
           void updateLoginRequest(request.id, {
             status: "expired",
             qr_data: null,
             error: "qr_expired",
           }).catch(() => {});
         } else if (event.type === LoginQRCallbackEventType.QRCodeDeclined) {
+          settled = true;
           void updateLoginRequest(request.id, {
             status: "failed",
             qr_data: null,
@@ -129,30 +143,8 @@ async function handleLoginRequest(request) {
 
     if (!credentials) throw new Error("missing_login_credentials");
 
-    const { data: tenant, error: tenantError } = await sb
-      .from("tenants").select("max_sessions").eq("id", request.tenant_id).maybeSingle();
-    if (tenantError || !tenant) throw new Error("tenant_lookup_failed");
-
-    const { count, error: countError } = await sb
-      .from("sessions").select("id", { count: "exact", head: true })
-      .eq("tenant_id", request.tenant_id).eq("status", "active");
-    if (countError) throw new Error("session_count_failed");
-    if ((count || 0) >= tenant.max_sessions) throw new Error("session_limit_reached");
-
     const uid = String(api.getOwnId?.() || "");
-    const { data: session, error: insertError } = await sb.from("sessions").insert({
-      tenant_id: request.tenant_id,
-      platform: "zalo_personal",
-      account_name: String(displayName || (uid ? "Zalo cá nhân • " + uid.slice(-4) : "Zalo cá nhân")).slice(0, 120),
-      account_id: uid || null,
-      cookie_cipher: encrypt(JSON.stringify(credentials)),
-      cookie_last4: cookieLast4(credentials),
-      status: "active",
-      expires_at: new Date(Date.now() + SESSION_MAX_AGE_DAYS * 86_400_000).toISOString(),
-      last_ok_at: new Date().toISOString(),
-    }).select("id, tenant_id, account_name").single();
-
-    if (insertError || !session) throw new Error("session_save_failed");
+    const session = await saveSession(request.tenant_id, uid, displayName, credentials);
     await updateLoginRequest(request.id, {
       status: "completed",
       session_id: session.id,
@@ -163,6 +155,7 @@ async function handleLoginRequest(request) {
     startListener(session, api);
     console.log("Zalo session connected:", session.id.slice(0, 8));
   } catch (error) {
+    if (settled) return;
     const reason = safeErrorCode(error);
     try {
       await updateLoginRequest(request.id, {
@@ -175,6 +168,55 @@ async function handleLoginRequest(request) {
   } finally {
     loginInFlight.delete(request.id);
   }
+}
+
+async function saveSession(tenantId, uid, displayName, credentials) {
+  const now = new Date();
+  const values = {
+    account_name: String(displayName || (uid ? "Zalo cá nhân • " + uid.slice(-4) : "Zalo cá nhân")).slice(0, 120),
+    cookie_cipher: encrypt(JSON.stringify(credentials)),
+    cookie_last4: cookieLast4(credentials),
+    status: "active",
+    expires_at: new Date(now.getTime() + SESSION_MAX_AGE_DAYS * 86_400_000).toISOString(),
+    last_ok_at: now.toISOString(),
+    last_error: null,
+    revoked_at: null,
+    revoked_reason: null,
+    created_at: now.toISOString(), // tuổi phiên tính lại từ lần đăng nhập này
+    updated_at: now.toISOString(),
+  };
+
+  // Đăng nhập lại cùng một tài khoản dùng lại phiên cũ để các hội thoại vẫn gắn đúng phiên.
+  let previous = null;
+  if (uid) {
+    const { data, error } = await sb.from("sessions").select("id")
+      .eq("tenant_id", tenantId).eq("platform", "zalo_personal").eq("account_id", uid)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error("session_lookup_failed");
+    previous = data;
+  }
+
+  const { data: tenant, error: tenantError } = await sb
+    .from("tenants").select("max_sessions").eq("id", tenantId).maybeSingle();
+  if (tenantError || !tenant) throw new Error("tenant_lookup_failed");
+  let countQuery = sb.from("sessions").select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId).eq("status", "active");
+  if (previous) countQuery = countQuery.neq("id", previous.id);
+  const { count, error: countError } = await countQuery;
+  if (countError) throw new Error("session_count_failed");
+  if ((count || 0) >= tenant.max_sessions) throw new Error("session_limit_reached");
+
+  if (previous) await stopSession(previous.id);
+  const query = previous
+    ? sb.from("sessions").update(values).eq("id", previous.id)
+    : sb.from("sessions").insert({
+      ...values, tenant_id: tenantId, platform: "zalo_personal", account_id: uid || null,
+    });
+  const { data: session, error } = await query.select("id, tenant_id, account_id, account_name").single();
+  if (error || !session) throw new Error("session_save_failed");
+  restoreFailures.delete(session.id);
+  retryAfter.delete(session.id);
+  return session;
 }
 
 async function persistCredentials(sessionId, api) {
@@ -212,10 +254,21 @@ async function getOrCreateConversation(session, threadId, senderName) {
   if (existing) {
     // The legacy unique index is global. Never move an existing conversation
     // between tenants; that would expose one workspace's history to another.
-    if (existing.tenant_id !== session.tenant_id || existing.session_id !== session.id) {
+    if (existing.tenant_id !== session.tenant_id) {
       console.warn("Skipped cross-tenant Zalo thread collision:", threadId.slice(0, 8));
       return null;
     }
+    if (existing.session_id === session.id) return existing;
+    // Phiên cũ đã bị xoá: nhận lại hội thoại cho phiên hiện tại của cùng workspace.
+    // Nếu hội thoại vẫn thuộc một phiên khác (tài khoản Zalo khác) thì không chuyển.
+    if (existing.session_id !== null) {
+      console.warn("Skipped Zalo thread owned by another session:", threadId.slice(0, 8));
+      return null;
+    }
+    const { error: adoptError } = await sb.from("conversations")
+      .update({ session_id: session.id })
+      .eq("id", existing.id).eq("tenant_id", session.tenant_id).is("session_id", null);
+    if (adoptError) throw new Error("conversation_adopt_failed");
     return existing;
   }
 
@@ -225,6 +278,7 @@ async function getOrCreateConversation(session, threadId, senderName) {
     sender_name: senderName || "Zalo contact",
     tenant_id: session.tenant_id,
     session_id: session.id,
+    ai_enabled: false, // AI tự động chỉ chạy cho webhook chính thức, không cho Zalo cá nhân
     last_message: "",
     last_message_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -240,6 +294,18 @@ async function getOrCreateConversation(session, threadId, senderName) {
   throw new Error("conversation_insert_failed");
 }
 
+function attachmentLabel(msgType) {
+  const type = String(msgType || "");
+  if (type.includes("photo")) return "[Hình ảnh]";
+  if (type.includes("sticker")) return "[Sticker]";
+  if (type.includes("voice")) return "[Tin nhắn thoại]";
+  if (type.includes("video")) return "[Video]";
+  if (type.includes("file")) return "[Tệp đính kèm]";
+  if (type.includes("location")) return "[Vị trí]";
+  if (type.includes("link") || type.includes("recommended")) return "[Liên kết]";
+  return "[Nội dung chưa hỗ trợ hiển thị]";
+}
+
 function startListener(session, api) {
   if (activeApis.has(session.id)) return;
   const entry = { api, session, credentialTimer: null };
@@ -248,8 +314,9 @@ function startListener(session, api) {
   api.listener.on("message", async (message) => {
     try {
       if (message.isSelf || message.type !== ThreadType.User) return;
-      const content = message.data?.content;
-      if (typeof content !== "string" || !content.trim()) return;
+      const raw = message.data?.content;
+      const content = typeof raw === "string" ? raw.trim() : attachmentLabel(message.data?.msgType);
+      if (!content) return;
       const threadId = String(message.threadId || "");
       if (!threadId) return;
 
@@ -278,6 +345,8 @@ function startListener(session, api) {
         content,
         sender_type: "customer",
         external_message_id: externalId,
+        provider_message_id: externalId,
+        delivery_status: "received",
       });
       if (messageError) throw new Error("inbound_message_insert_failed");
 
@@ -295,14 +364,28 @@ function startListener(session, api) {
     }
   });
 
-  api.listener.start();
+  // EventEmitter ném ngoại lệ và làm sập worker nếu không có listener cho "error".
+  api.listener.on("error", () => console.warn("Zalo socket error:", session.id.slice(0, 8)));
+  api.listener.on("closed", (code) => {
+    if (activeApis.get(session.id) !== entry) return;
+    // 3000/3003: tài khoản đang mở Zalo Web ở nơi khác. Chờ lâu hơn để không giành phiên liên tục.
+    if (code === 3000 || code === 3003) retryAfter.set(session.id, Date.now() + DUPLICATE_BACKOFF_MS);
+    console.warn("Zalo listener closed:", session.id.slice(0, 8), code);
+    void stopSession(session.id);
+    void sb.from("sessions").update({
+      last_error: code === 3000 || code === 3003 ? "duplicate_connection" : "connection_closed",
+    }).eq("id", session.id).eq("status", "active").then(() => {});
+  });
+  api.listener.start({ retryOnClose: true });
   entry.credentialTimer = setInterval(() => {
     void persistCredentials(session.id, api);
   }, 5 * 60_000);
+  // Truy vấn Supabase chỉ được gửi khi có await/then.
   void sb.from("sessions").update({
     last_ok_at: new Date().toISOString(),
+    last_error: null,
     updated_at: new Date().toISOString(),
-  }).eq("id", session.id).eq("status", "active");
+  }).eq("id", session.id).eq("status", "active").then(() => {});
   console.log("Zalo listener started:", session.id.slice(0, 8));
 }
 
@@ -326,6 +409,7 @@ async function bootActiveSessions() {
 
   for (const session of sessions || []) {
     if (activeApis.has(session.id)) continue;
+    if ((retryAfter.get(session.id) || 0) > Date.now()) continue;
     if (session.expires_at && new Date(session.expires_at).getTime() <= Date.now()) {
       await sb.from("sessions").update({
         status: "expired",
@@ -349,10 +433,20 @@ async function bootActiveSessions() {
 
     try {
       const credentials = decrypt(session.cookie_cipher);
-      const api = await new Zalo({ logging: false }).login(credentials);
+      const api = await new Zalo({ logging: false, checkUpdate: false }).login(credentials);
       startListener(session, api);
+      restoreFailures.delete(session.id);
     } catch (error) {
       const reason = safeErrorCode(error);
+      // Mất mạng tạm thời không được làm mất phiên: chỉ huỷ sau nhiều lần lỗi liên tiếp.
+      const failures = (restoreFailures.get(session.id) || 0) + 1;
+      restoreFailures.set(session.id, failures);
+      if (failures < MAX_RESTORE_FAILURES) {
+        retryAfter.set(session.id, Date.now() + failures * 60_000);
+        console.warn("Zalo session restore retry:", session.id.slice(0, 8), reason, failures);
+        continue;
+      }
+      restoreFailures.delete(session.id);
       await sb.from("sessions").update({
         status: "expired",
         last_error: reason,
@@ -379,12 +473,19 @@ async function stopRevokedSessions() {
   return live;
 }
 
+async function failOutbox(row, reason) {
+  await sb.from("outbox").update({ error: reason }).eq("id", row.id);
+  if (row.message_id) {
+    await sb.from("messages").update({ delivery_status: "failed" }).eq("id", row.message_id);
+  }
+}
+
 async function drainOutbox() {
   if (draining) return;
   draining = true;
   try {
     const { data: rows, error } = await sb.from("outbox")
-      .select("id, tenant_id, session_id, recipient_id, content")
+      .select("id, tenant_id, session_id, recipient_id, content, message_id")
       .eq("platform", "zalo_personal").eq("sent", false).is("error", null)
       .order("created_at", { ascending: true }).limit(10);
     if (error) {
@@ -398,7 +499,7 @@ async function drainOutbox() {
         .eq("id", row.session_id).maybeSingle();
       if (statusError) break;
       if (!session || session.status !== "active" || session.tenant_id !== row.tenant_id) {
-        await sb.from("outbox").update({ error: "session_inactive" }).eq("id", row.id);
+        await failOutbox(row, "session_inactive");
         continue;
       }
 
@@ -410,7 +511,7 @@ async function drainOutbox() {
         .select("status").eq("id", row.session_id).maybeSingle();
       if (freshError) break;
       if (!fresh || fresh.status !== "active") {
-        await sb.from("outbox").update({ error: "session_inactive" }).eq("id", row.id);
+        await failOutbox(row, "session_inactive");
         continue;
       }
 
@@ -422,7 +523,7 @@ async function drainOutbox() {
         .eq("session_id", row.session_id)
         .maybeSingle();
       if (convError || !conversation) {
-        await sb.from("outbox").update({ error: "conversation_missing" }).eq("id", row.id);
+        await failOutbox(row, "conversation_missing");
         continue;
       }
 
@@ -432,17 +533,22 @@ async function drainOutbox() {
           row.recipient_id,
           ThreadType.User,
         );
-        const providerId = result?.messageId ?? result?.data?.messageId ?? null;
+        const providerId = result?.message?.msgId ?? null;
         const now = new Date().toISOString();
-        const { error: messageError } = await sb.from("messages").insert({
-          conversation_id: conversation.id,
-          direction: "outbound",
-          content: row.content,
-          sender_type: "agent",
+        const delivery = {
           external_message_id: providerId == null ? null : String(providerId),
           provider_message_id: providerId == null ? null : String(providerId),
           delivery_status: "sent",
-        });
+        };
+        const { error: messageError } = row.message_id
+          ? await sb.from("messages").update(delivery).eq("id", row.message_id)
+          : await sb.from("messages").insert({
+            ...delivery,
+            conversation_id: conversation.id,
+            direction: "outbound",
+            content: row.content,
+            sender_type: "agent",
+          });
         if (messageError) {
           await sb.from("outbox").update({
             sent: true, sent_at: now, error: "sent_history_write_failed",
@@ -466,7 +572,7 @@ async function drainOutbox() {
           console.warn("Zalo provider rate limited; backing off.");
           await new Promise((resolve) => setTimeout(resolve, 5000));
         } else {
-          await sb.from("outbox").update({ error: reason }).eq("id", row.id);
+          await failOutbox(row, reason);
           console.error("Zalo outbound failed:", row.id.slice(0, 8), reason);
         }
       }
@@ -481,8 +587,16 @@ async function safeRun(label, fn) {
   catch (error) { console.error(label, safeErrorCode(error)); }
 }
 
-void safeRun("Initial session boot failed:", bootActiveSessions);
-setInterval(() => void safeRun("Session boot failed:", bootActiveSessions), 30_000);
+// Hai lượt quét không được chạy chồng nhau, nếu không một phiên có thể đăng nhập hai lần.
+let booting = false;
+async function bootOnce() {
+  if (booting) return;
+  booting = true;
+  try { await bootActiveSessions(); } finally { booting = false; }
+}
+
+void safeRun("Initial session boot failed:", bootOnce);
+setInterval(() => void safeRun("Session boot failed:", bootOnce), 30_000);
 setInterval(() => void safeRun("Session revoke scan failed:", stopRevokedSessions), 10_000);
 setInterval(() => void safeRun("Outbox drain failed:", drainOutbox), 3_000);
 setInterval(() => void safeRun("QR expiry scan failed:", async () => {
@@ -495,7 +609,8 @@ setInterval(() => void safeRun("Login request scan failed:", async () => {
     .eq("platform", "zalo_personal").eq("status", "pending")
     .order("created_at", { ascending: true }).limit(1);
   if (error) throw new Error("login_request_scan_failed");
-  for (const request of data || []) await handleLoginRequest(request);
+  // Không await: mỗi yêu cầu chờ người dùng quét tối đa 100 giây, không được chặn yêu cầu khác.
+  for (const request of data || []) void handleLoginRequest(request);
 }), 2_000);
 
 process.on("SIGINT", async () => {

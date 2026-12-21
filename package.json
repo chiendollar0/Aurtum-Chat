@@ -1,28 +1,37 @@
 {
   "name": "autumn-chat",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Autumn Chat — Omnichannel AI Customer Support SuperApp (Powered by Pyincc)",
   "author": "Pyincc (pyincc@bothelper.vn)",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
-    "cap:add:android": "cap add android",
-    "cap:sync": "cap sync android",
-    "cap:open": "cap open android",
+    "build:web": "node scripts/build-web.mjs",
+    "start": "npm run build:web && node scripts/serve.mjs",
+    "test": "npm run build:web && node --test tests/functions.test.mjs tests/worker.test.mjs tests/web.test.mjs",
+    "test:db": "bash tests/sql/run.sh",
+    "prepare:android": "bash scripts/prepare-native.sh android",
+    "prepare:ios": "bash scripts/prepare-native.sh ios",
     "build:apk": "bash scripts/build-apk.sh",
     "bump:patch": "node scripts/bump-version.mjs patch",
     "bump:minor": "node scripts/bump-version.mjs minor",
     "bump:major": "node scripts/bump-version.mjs major"
   },
   "dependencies": {
-    "@capacitor/app": "^6.0.0",
-    "@capacitor/browser": "^6.0.0",
-    "@capacitor/core": "^6.0.0",
-    "@capacitor/local-notifications": "^6.0.0",
-    "@capacitor/push-notifications": "^6.0.0"
+    "@capacitor/android": "8.7.1",
+    "@capacitor/app": "8.1.3",
+    "@capacitor/browser": "8.0.6",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1",
+    "@capacitor/keyboard": "8.0.7",
+    "@supabase/supabase-js": "2.121.0"
   },
   "devDependencies": {
-    "@capacitor/android": "^6.0.0",
-    "@capacitor/cli": "^6.0.0"
+    "@capacitor/cli": "8.7.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0"
   }
 }
