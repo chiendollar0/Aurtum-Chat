@@ -69,15 +69,26 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: npm ci
+      - run: npm run prepare:android
+      # Đặt sau prepare:android để khoá cache tính theo các file Gradle vừa sinh ra
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - run: npm ci
-      - run: npm run prepare:android
+          cache: gradle
       - name: Build APK thử
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        # Maven Central đôi khi từ chối tạm thời máy build của GitHub (HTTP 429)
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon 2>&1 | tee ../gradle.log; then exit 0; fi
+            grep -qE "status code (429|5[0-9]{2})" ../gradle.log || exit 1
+            echo "::warning::Kho thư viện tạm từ chối (lần $attempt), thử lại sau 60 giây"
+            sleep 60
+          done
+          exit 1
       - name: Đặt tên và kiểm tra APK thử
         run: |
           set -euo pipefail
@@ -119,7 +130,6 @@ jobs:
           cp android/app/build/outputs/bundle/release/app-release.aab "dist/autunm-chat-$VERSION.aab"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner" verify --print-certs "dist/autunm-chat-$VERSION.apk"
       - name: Tạo mã kiểm tra SHA256
-        if: always()
         run: cd dist && sha256sum *.a* > SHA256SUMS.txt
       - uses: actions/upload-artifact@v6
         if: always()
