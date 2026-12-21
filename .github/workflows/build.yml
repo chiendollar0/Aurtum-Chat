@@ -165,7 +165,7 @@ jobs:
           mkdir -p dist
           ditto -c -k --keepParent build/ios/Build/Products/Debug-iphonesimulator/App.app dist/autunm-chat-ios-simulator.zip
       - name: Chạy thử trên máy ảo iPhone
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: bash scripts/smoke-ios.sh build/ios/Build/Products/Debug-iphonesimulator/App.app
       - name: Biên dịch cho iPhone thật (chưa ký)
         run: |

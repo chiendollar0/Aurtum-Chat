@@ -32,7 +32,7 @@ adb shell am start -W -n "$APP/.MainActivity"
 for _ in $(seq 40); do
   sleep 3
   timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || continue
-  adb shell cat /sdcard/ui.xml > smoke/ui.xml
+  adb shell cat /sdcard/ui.xml > smoke/ui.xml 2>/dev/null || continue
   # Máy ảo chậm có thể hiện hộp thoại "isn't responding" che mất app
   if grep -q 'aerr_wait' smoke/ui.xml; then adb shell input keyevent KEYCODE_BACK; continue; fi
   if grep -q "$APP" smoke/ui.xml && grep -q 'Đăng nhập' smoke/ui.xml; then
