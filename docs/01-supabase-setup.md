@@ -32,7 +32,7 @@ Vì `schema.sql` bật RLS chỉ cho phép user đã đăng nhập:
 4. Trong SQL Editor, cấp quyền admin cho tài khoản đầu tiên:
    ```sql
    update public.profiles
-   set role = 'admin'
+   set role = 'admin', active = true
    where email = 'admin@example.com';
    ```
    Thay email ví dụ bằng email quản trị thực tế.
@@ -63,6 +63,15 @@ Với project mới, `schema.sql` đã tạo bảng `public.zalo_tokens`. Với 
 > `schema.sql` là bản cài đặt ban đầu (v1.1). Sau khi chạy file này, chạy tiếp lần lượt các migration từ `005` trở đi trong `supabase/migrations/`.
 
 Để khôi phục mật khẩu bằng mã trong ứng dụng, vào **Authentication → Email Templates → Reset Password** và thêm `{{ .Token }}` vào nội dung email.
+
+Nếu cho nhân viên tự đăng ký trong ứng dụng, cần xử lý email xác nhận: máy chủ email mặc định của Supabase chỉ gửi tới thành viên của tổ chức Supabase, tối đa 2 email mỗi giờ ([tài liệu](https://supabase.com/docs/guides/auth/auth-smtp)). Chọn một trong hai cách:
+- Cấu hình **Authentication → SMTP** bằng dịch vụ email riêng. Cách này cũng cần thiết để gửi email đặt lại mật khẩu.
+- Tắt **Confirm email** trong **Authentication → Providers → Email**. Khi đó hãy xác minh người đăng ký trước khi kích hoạt.
+
+Tài khoản mới luôn ở trạng thái chưa kích hoạt. Quản trị viên kích hoạt trong SQL Editor:
+```sql
+update public.profiles set active = true where email = 'nhanvien@example.com';
+```
 
 ## 1.5 Kiểm tra nhanh
 ```bash

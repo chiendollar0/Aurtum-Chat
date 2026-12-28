@@ -139,7 +139,7 @@ test('send: Facebook gửi thành công và lưu lịch sử', async () => {
   reset(agent({ platform: 'facebook' }));
   replies[META] = { body: { message_id: 'mid1' } };
   assert.deepEqual(await send('facebook'), { status: 200, body: { ok: true } });
-  assert.match(requests[0].url, /\/v25\.0\/me\/messages/);
+  assert.match(requests[0].url, /\/v27\.0\/me\/messages/);
   const [saved] = ops('messages', 'insert');
   assert.equal(saved.values.sender_id, 'me');
   assert.equal(saved.values.external_message_id, 'mid1');

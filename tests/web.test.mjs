@@ -122,6 +122,41 @@ test('tài khoản chưa kích hoạt không vào được app', async () => {
   assert.ok(await page.isVisible('#login-view'));
 });
 
+test('đăng ký: báo rõ từng kết quả và giữ thông báo trên màn hình', async () => {
+  const notice = (text) => page.locator('#signup-notice:not(.hidden)', { hasText: text }).waitFor();
+  await open({ 'POST signup': { json: { ...user, identities: [{ id: 'i' }] } } });
+  await page.click('#btn-signup');
+  await notice('Nhập email và mật khẩu');
+  assert.equal(calls('POST signup').length, 0);
+
+  await page.fill('#login-email', user.email);
+  await page.fill('#login-pass', 'mat-khau-1');
+  await page.click('#btn-signup');
+  await notice('Mở email gửi tới nv@shop.vn');
+  await shot('dang-ky');
+
+  api['POST signup'] = { json: { ...user, identities: [] } };
+  await page.click('#btn-signup');
+  await notice('có thể đã có tài khoản');
+
+  api['POST signup'] = { status: 400, json: { code: 'email_address_not_authorized', error_code: 'email_address_not_authorized', msg: 'Email address not authorized' } };
+  await page.click('#btn-signup');
+  await notice('liên hệ quản trị viên để được cấp tài khoản');
+
+  api['POST signup'] = 'offline';
+  await page.click('#btn-signup');
+  await notice('Không kết nối được máy chủ');
+
+  // Khi dự án tắt xác nhận email, đăng ký trả về phiên ngay nhưng tài khoản chưa kích hoạt.
+  api['POST signup'] = { json: session };
+  api['POST logout'] = { json: {} };
+  api['GET profiles'] = { json: [{ id: 'me', role: 'agent', active: false }] };
+  await page.click('#btn-signup');
+  await notice('Quản trị viên cần kích hoạt');
+  assert.ok(await page.isVisible('#login-view'));
+  assert.deepEqual(pageErrors, []);
+});
+
 test('hộp thư: sắp theo tin mới nhất, mở ra thì đánh dấu đã đọc, nội dung không chạy mã', async () => {
   await open();
   await login();

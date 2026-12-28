@@ -14,10 +14,11 @@ Tất cả thay đổi quan trọng của dự án được ghi lại theo chu�
 - Tin có ảnh, tệp hoặc nút bấm không còn bị bỏ qua; sự kiện đã xem, đã gửi không còn gây lỗi webhook.
 - Lỗi Zalo trả về với HTTP 200 được nhận diện là gửi thất bại.
 - Zalo cá nhân: giữ phiên khi mất mạng tạm thời, cập nhật trạng thái tin đã gửi.
+- Đăng ký tài khoản báo rõ kết quả và giữ thông báo trên màn hình, kể cả khi email đã có tài khoản hoặc không gửi được email xác nhận.
 - Hội thoại sắp theo tin mới nhất, không trùng tin, tự đồng bộ lại khi có mạng.
 
 ### Thay đổi
-- Capacitor 8 (Android SDK 36, iOS 15 trở lên), Graph API v25.0, Gemini `gemini-3.5-flash-lite`.
+- Capacitor 8 (Android SDK 36, iOS 15 trở lên), Graph API v27.0, Gemini `gemini-3.5-flash-lite`.
 - Thư viện Supabase đóng gói sẵn trong ứng dụng, không tải từ CDN khi mở.
 
 ## [1.2.0] — 2026-12-18

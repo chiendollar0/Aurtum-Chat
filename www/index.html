@@ -90,6 +90,8 @@
       color: #FDA4AF; border-radius: 12px; padding: 10px 12px;
       font-size: 12px; margin-bottom: 14px;
     }
+    #signup-notice { margin: 12px 0 0; }
+    .warn-box.info { background: rgba(212,175,55,.10); border-color: rgba(212,175,55,.35); color: var(--text); }
     .field { margin-bottom: 13px; }
     .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 500; }
     .input {
@@ -348,6 +350,7 @@
         <button id="btn-forgot" class="qr-btn" type="button">Quên mật khẩu</button>
         <button id="btn-signup" class="qr-btn" type="button">Tạo tài khoản</button>
       </div>
+      <div id="signup-notice" class="warn-box info hidden" role="status"></div>
 
       <div class="powered-footer">
         <span>Pyincc - Autunm Chat</span> <span data-version></span> • bothelper.vn
@@ -604,7 +607,8 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.remove('show'), 2600);
+      // Câu dài cần nhiều thời gian đọc hơn.
+      toast._t = setTimeout(() => el.classList.remove('show'), Math.max(2600, msg.length * 60));
     };
     const isAdmin = () => state.profile?.role === 'admin';
     // Khớp với private.can_manage_conversation: hội thoại của workspace do quản trị viên workspace quản lý.
@@ -619,6 +623,8 @@
       invalid_credentials: 'Email hoặc mật khẩu không đúng.',
       email_not_confirmed: 'Email chưa được xác nhận. Hãy mở email xác nhận rồi đăng nhập lại.',
       user_already_exists: 'Email này đã có tài khoản.',
+      email_address_invalid: 'Địa chỉ email không hợp lệ.',
+      email_address_not_authorized: 'Hệ thống chưa gửi được email xác nhận tới địa chỉ này. Hãy liên hệ quản trị viên để được cấp tài khoản.',
       weak_password: 'Mật khẩu quá yếu. Hãy dùng ít nhất 8 ký tự gồm chữ và số.',
       same_password: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
       otp_expired: 'Mã không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.',
@@ -1195,19 +1201,46 @@
       }
     });
 
+    // Kết quả đăng ký ở lại trên màn hình: người dùng còn phải mở email và chờ kích hoạt.
+    function showSignupNotice(text, isError = false) {
+      $('signup-notice').classList.toggle('info', !isError);
+      $('signup-notice').textContent = text;
+      $('signup-notice').classList.toggle('hidden', !text);
+    }
     $('btn-signup').addEventListener('click', async () => {
       if (!state.sb) return toast('Chưa cấu hình Supabase');
       const email = $('login-email').value.trim();
       const password = $('login-pass').value;
-      if (!email || !password) return toast('Nhập email và mật khẩu để tạo tài khoản');
-      const { error } = await state.sb.auth.signUp({
-        email,
-        password,
-        options: {
-          data: { display_name: email.split('@')[0] }
-        },
-      });
-      toast(error ? errorText(error) : 'Đã tạo yêu cầu. Xác nhận email rồi chờ quản trị viên kích hoạt.');
+      if (!email || !password) {
+        return showSignupNotice('Nhập email và mật khẩu ở trên rồi bấm Tạo tài khoản lần nữa.');
+      }
+      const button = $('btn-signup');
+      button.disabled = true;
+      showSignupNotice('Đang tạo tài khoản...');
+      try {
+        const { data, error } = await state.sb.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: email.split('@')[0] } },
+        });
+        if (error) throw error;
+        if (data.session) {
+          // Dự án tắt xác nhận email: tài khoản dùng được ngay khi quản trị viên kích hoạt.
+          showSignupNotice('');
+          if (!(await startSession(data.session))) {
+            showSignupNotice('Đã tạo tài khoản. Quản trị viên cần kích hoạt trước khi bạn đăng nhập.');
+          }
+        } else if (data.user?.identities?.length === 0) {
+          // Supabase không báo lỗi khi email đã có tài khoản và cũng không gửi email nào.
+          showSignupNotice('Email này có thể đã có tài khoản. Hãy đăng nhập hoặc bấm Quên mật khẩu.');
+        } else {
+          showSignupNotice(`Đã tạo tài khoản. Mở email gửi tới ${email} để xác nhận, rồi chờ quản trị viên kích hoạt.`);
+        }
+      } catch (error) {
+        showSignupNotice('Chưa tạo được tài khoản. ' + errorText(error), true);
+      } finally {
+        button.disabled = false;
+      }
     });
 
     $('btn-back').addEventListener('click', () => {
