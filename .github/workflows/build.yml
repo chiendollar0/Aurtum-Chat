@@ -1,0 +1,216 @@
+name: Kiểm thử và build ứng dụng
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      build_revision:
+        description: 'Số lần build lại cùng một phiên bản để nộp cửa hàng (0-99)'
+        default: '0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUILD_REVISION: ${{ inputs.build_revision || '0' }}
+
+jobs:
+  test:
+    name: Kiểm thử
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix worker
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Ứng dụng, Edge Functions, Zalo worker
+        env:
+          SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
+        run: npm test
+      - name: Migration và phân quyền database
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: npm run test:db
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: anh-man-hinh-web
+          path: screenshots
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prepare:android
+      # Đặt sau prepare:android để khoá cache tính theo các file Gradle vừa sinh ra
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Build APK thử
+        working-directory: android
+        # Maven Central đôi khi từ chối tạm thời máy build của GitHub (HTTP 429)
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon 2>&1 | tee ../gradle.log; then exit 0; fi
+            grep -qE "status code (429|5[0-9]{2})" ../gradle.log || exit 1
+            echo "::warning::Kho thư viện tạm từ chối (lần $attempt), thử lại sau 60 giây"
+            sleep 60
+          done
+          exit 1
+      - name: Đặt tên và kiểm tra APK thử
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          mkdir -p dist
+          APK="dist/autunm-chat-$VERSION-debug.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$TOOLS/apksigner" verify --print-certs "$APK"
+          "$TOOLS/aapt2" dump badging "$APK" | grep -E "^(package|minSdk|sdkVersion|targetSdk|application-label:)"
+      - name: Chạy thử trên máy ảo Android
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          bash scripts/smoke-android.sh dist/*-debug.apk
+
+      # Bản ký số chỉ tạo từ main, tag hoặc khi bấm chạy tay, và khi đã có đủ secrets.
+      - name: Build bản phát hành đã ký
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::warning::Chưa đủ secrets ANDROID_*, chỉ có APK thử (không nộp được lên Google Play)."
+            exit 0
+          fi
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+          (cd android && ./gradlew assembleRelease bundleRelease --no-daemon)
+          VERSION="$(node -p "require('./package.json').version")"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/autunm-chat-$VERSION.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "dist/autunm-chat-$VERSION.aab"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner" verify --print-certs "dist/autunm-chat-$VERSION.apk"
+      - name: Tạo mã kiểm tra SHA256
+        run: cd dist && sha256sum *.a* > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: autunm-chat-android
+          path: dist
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: anh-man-hinh-android
+          path: smoke
+
+  ios:
+    name: iOS
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prepare:ios
+      - name: Build cho máy ảo iPhone
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+          mkdir -p dist
+          ditto -c -k --keepParent build/ios/Build/Products/Debug-iphonesimulator/App.app dist/autunm-chat-ios-simulator.zip
+      - name: Chạy thử trên máy ảo iPhone
+        timeout-minutes: 25
+        run: bash scripts/smoke-ios.sh build/ios/Build/Products/Debug-iphonesimulator/App.app
+      - name: Biên dịch cho iPhone thật (chưa ký)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/ios-device \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Ký số và gửi lên TestFlight
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: bash scripts/upload-testflight.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: autunm-chat-ios-simulator
+          path: dist
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: anh-man-hinh-ios
+          path: smoke
+
+  release:
+    name: Tạo GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: autunm-chat-android
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME không khớp phiên bản $VERSION trong package.json"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --title "Pyincc - Autunm Chat $VERSION"

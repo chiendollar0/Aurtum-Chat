@@ -1,10 +1,10 @@
-const CACHE_NAME = 'autumn-chat-v1.1.0';
-const APP_SHELL = ['./', './index.html', './manifest.json', './logo.png', './favicon-32x32.png', './icon-192.png', './icon-512.png'];
+// Chỉ dùng cho bản web/PWA. Ưu tiên mạng để người dùng luôn nhận bản mới; cache chỉ dùng khi mất mạng.
+importScripts('./version.js');
+const CACHE_NAME = 'autumn-chat-' + self.AUTUMN_VERSION;
+const APP_SHELL = ['./', './index.html', './config.js', './version.js', './vendor.js', './manifest.json', './logo.png', './favicon-32x32.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => undefined)
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
   self.skipWaiting();
 });
 
@@ -19,17 +19,16 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then(
-      (cached) =>
-        cached ||
-        fetch(event.request).then((res) => {
+    fetch(event.request)
+      .then((res) => {
+        if (res.ok) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          return res;
-        })
-    )
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)));
+        }
+        return res;
+      })
+      .catch(async () => (await caches.match(event.request)) ?? Response.error())
   );
 });

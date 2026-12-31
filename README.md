@@ -1,9 +1,9 @@
 # Pyincc - Autumn Chat
 
-Hộp thư đa kênh gọn nhẹ tích hợp AI tự động trả lời (**Facebook Page**, **Instagram DM**, **Zalo OA**) xây dựng trên **Supabase Serverless + Google Gemini + HTML/JS thuần + Capacitor 6**.
+Hộp thư đa kênh gọn nhẹ tích hợp AI tự động trả lời (**Facebook Page**, **Instagram DM**, **Zalo OA**) xây dựng trên **Supabase Serverless + Google Gemini + HTML/JS thuần + Capacitor 8**.
 
 - **App ID**: `com.pyincc.autumnchat`
-- **Phiên bản**: `v1.1.0`
+- **Phiên bản**: `v1.3.0`
 - **Đơn vị phát triển**: Pyincc — [bothelper.vn](https://www.bothelper.vn)
 - **Liên hệ**: `pyincc@bothelper.vn`
 
@@ -20,11 +20,12 @@ autumn-chat/
 │   └── functions/
 │       ├── webhook-handler/     # Verify Meta/Zalo + AI Gemini auto-reply
 │       └── send-message/        # Gửi tin thủ công (JWT verified)
-├── scripts/
-│   ├── build-apk.sh             # Build debug APK cục bộ
-│   └── bump-version.mjs         # Tăng version package.json & build.gradle
+├── worker/                      # Zalo cá nhân (đăng nhập QR), chạy trên máy chủ riêng
+├── native/                      # Icon và màn hình chờ Android, iOS
+├── scripts/                     # Chuẩn bị dự án native, build, chạy thử, tăng phiên bản
+├── tests/                       # Kiểm thử ứng dụng, Edge Functions, worker, database
 ├── .github/
-│   ├── workflows/               # Build APK, Release, Refresh Zalo Token
+│   ├── workflows/               # Kiểm thử + build Android/iOS + Release, Refresh Zalo Token
 │   └── ISSUE_TEMPLATE/          # Mẫu báo lỗi / đề xuất tính năng
 ├── docs/                        # Hướng dẫn triển khai từng bước (đã sửa lỗi định dạng)
 ├── capacitor.config.json
@@ -40,7 +41,15 @@ autumn-chat/
    supabase functions deploy webhook-handler --no-verify-jwt
    supabase functions deploy send-message
    ```
-3. **Chạy app**: Mở `www/index.html` (hoặc host static HTTPS / build APK bằng GitHub Actions ở **Private repo**), nhập Supabase URL + Anon Key + tài khoản admin để đăng nhập.
+3. **Chạy app**: cần Node 22.18 trở lên.
+   ```bash
+   npm ci
+   npm start          # mở bản web trên máy
+   npm test           # kiểm thử ứng dụng, functions, worker (chạy `npm ci --prefix worker` và `npx playwright install chromium` trước)
+   npm run test:db    # kiểm thử migration, cần Postgres
+   ```
+
+Thư mục `android/` và `ios/` được sinh ra từ mã nguồn bằng `npm run prepare:android` và `npm run prepare:ios`, không commit vào repo.
 
 ## Tài liệu chi tiết
 

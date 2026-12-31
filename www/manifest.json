@@ -1,11 +1,11 @@
 {
-  "name": "Pyincc - Autumn Chat",
-  "short_name": "Autumn Chat",
-  "description": "Hộp thư đa kênh AI tự động trả lời (Facebook, Instagram, Zalo OA) — Powered by Pyincc",
+  "name": "Pyincc - Autunm Chat",
+  "short_name": "Autunm",
+  "description": "Pyincc - Autunm Chat · Omnichannel Inbox + AI + Browser",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#070B14",
-  "theme_color": "#00E5FF",
+  "background_color": "#090806",
+  "theme_color": "#C9A44C",
   "orientation": "portrait-primary",
   "icons": [
     {
